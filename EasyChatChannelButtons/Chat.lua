@@ -62,9 +62,14 @@ end
 -------------------------------------------------------------------------------
 function ECB:SwitchChatType(chatType)
     local slash = C.CHANNEL_SLASH[chatType]
-    if not slash then return end
+    if not slash then
+        self:DebugLog("chat", "ignored unsupported chat type", chatType)
+        return
+    end
 
     local box = self:GetActiveEditBox()
+    self:DebugLog("chat", "switch chat type", chatType,
+        box and "edit box open" or "opening edit box")
 
     if box then
         -- Edit box is open: switch channel without touching the typed text.
@@ -103,9 +108,14 @@ function ECB:SwitchCustomChannel(favorite)
     self:RefreshCustomChannels(false)
     local channel = self:ResolveCustomChannel(favorite)
     if not channel then
+        self:DebugLog("custom-channel", "switch failed; channel unavailable",
+            type(favorite) == "table" and favorite.name or favorite)
         print("|cff00ff00Easy Chat Channel Buttons:|r Channel is not available.")
         return
     end
+
+    self:DebugLog("custom-channel", "switch", channel.name,
+        "local ID", channel.localID)
 
     local box = self:GetActiveEditBox()
     if box then
@@ -142,12 +152,15 @@ end
 function ECB:InsertPhrase(text, preferredChannel)
     if type(text) ~= "string" or text == "" then return end
 
+    local box = self:GetActiveEditBox()
+    self:DebugLog("phrase", "insert", "preferred channel", preferredChannel or "CURRENT",
+        "draft length", (box and #(box:GetText() or "")) or 0)
+
     local target = C.NormalizePhraseChannel(preferredChannel)
     if target ~= C.DEFAULT_PHRASE_CHANNEL and not C.IsChannelAvailable(target) then
         target = C.DEFAULT_PHRASE_CHANNEL
     end
 
-    local box = self:GetActiveEditBox()
     if not box then
         OpenChatWithPhrase(text, target)
         return
@@ -185,6 +198,69 @@ function ECB:InsertPhrase(text, preferredChannel)
     end
 
     InsertIntoEditBox(box, text)
+end
+
+-------------------------------------------------------------------------------
+-- ECB:SendPhrase(text, preferredChannel)
+-- Sends a saved phrase directly through the chat API.  The channel comes from
+-- the phrase preference or the current chat edit box; an open draft is left
+-- untouched.  The game may reject direct sends under its chat API restrictions.
+-------------------------------------------------------------------------------
+function ECB:SendPhrase(text, preferredChannel)
+    if type(text) ~= "string" or text == "" then return end
+
+    self:DebugLog("phrase", "send", "preferred channel", preferredChannel or "CURRENT")
+    if string.match(text, "^%s*/%S+") then
+        print("|cff00ff00Easy Chat Channel Buttons:|r Slash commands need a secure phrase button.")
+        return
+    end
+
+    local target = C.NormalizePhraseChannel(preferredChannel)
+    if target ~= C.DEFAULT_PHRASE_CHANNEL and not C.IsChannelAvailable(target) then
+        target = C.DEFAULT_PHRASE_CHANNEL
+    end
+
+    local box = self:GetActiveEditBox()
+    local defaultBox = _G.ChatFrame1EditBox
+    local chatType = target ~= C.DEFAULT_PHRASE_CHANNEL and target
+        or (box and box:GetAttribute("chatType"))
+        or self.activeChatType
+    local channelTarget = (box and self:GetEditBoxChannelTarget(box))
+        or (defaultBox and self:GetEditBoxChannelTarget(defaultBox))
+    local whisperTarget = (box and box:GetAttribute("tellTarget"))
+        or (defaultBox and defaultBox:GetAttribute("tellTarget"))
+    local languageID = (box and box.languageID)
+        or (defaultBox and defaultBox.languageID)
+
+    if not chatType then
+        chatType = defaultBox and defaultBox:GetAttribute("chatType") or "SAY"
+    end
+
+    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    if type(send) ~= "function" then
+        print("|cff00ff00Easy Chat Channel Buttons:|r Chat sending is unavailable.")
+        return
+    end
+    if chatType == "CHANNEL" and not channelTarget then
+        print("|cff00ff00Easy Chat Channel Buttons:|r No active numbered channel to send to.")
+        return
+    end
+    if chatType == "WHISPER" and (not whisperTarget or whisperTarget == "") then
+        print("|cff00ff00Easy Chat Channel Buttons:|r No whisper recipient is selected.")
+        return
+    end
+
+    local ok, err = pcall(send, text, chatType, languageID,
+        chatType == "CHANNEL" and tostring(channelTarget)
+            or chatType == "WHISPER" and whisperTarget or nil)
+    if not ok then
+        self:DebugLog("phrase", "send failed", err)
+        print("|cff00ff00Easy Chat Channel Buttons:|r The game blocked sending this phrase: "
+            .. tostring(err))
+    else
+        self:DebugLog("phrase", "send succeeded", "chat type", chatType,
+            "channel target", channelTarget or "none")
+    end
 end
 
 -------------------------------------------------------------------------------

@@ -21,3 +21,5 @@ manual-changelog:
 ignore:
   - README.md
   - .github
+  - assets/curseforge-icon-v2.png
+  - Ideas.MD

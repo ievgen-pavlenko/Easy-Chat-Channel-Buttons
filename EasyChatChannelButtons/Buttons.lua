@@ -17,6 +17,9 @@ local function SavePosition()
         ECB_DB.x = x
         ECB_DB.y = y
     end
+    if ECB.PositionSecurePhraseButtons then
+        ECB:PositionSecurePhraseButtons()
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -266,28 +269,46 @@ end
 local function CreatePhraseButton(parent)
     local btn = CreateCircularButtonBase(parent)
 
-    btn:SetScript("OnEnter", function(self)
-        local phrase = self._phraseDef
+    local function ShowPhraseTooltip(owner)
+        local phrase = btn._phraseDef
         if not phrase then return end
         local tooltip = phrase.tooltip
         if type(tooltip) ~= "string" or tooltip == "" then
             tooltip = phrase.text
         end
         if type(tooltip) ~= "string" or tooltip == "" then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetOwner(owner, "ANCHOR_TOP")
         GameTooltip:AddLine(tooltip, 1, 1, 1, true)
         local preferredChannel = C.NormalizePhraseChannel(phrase.preferredChannel)
         if preferredChannel ~= C.DEFAULT_PHRASE_CHANNEL then
             local option = C.GetPhraseChannelOption(preferredChannel)
             GameTooltip:AddLine("Channel: " .. option.label, 0.75, 0.75, 0.75)
         end
-        GameTooltip:AddLine("Click to insert phrase.", 0.75, 0.75, 0.75)
+        GameTooltip:AddLine(phrase.sendOnClick and "Click to send phrase."
+            or "Click to insert phrase.", 0.75, 0.75, 0.75)
         GameTooltip:Show()
-    end)
+    end
+    btn:SetScript("OnEnter", function() ShowPhraseTooltip(btn) end)
     btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    btn:SetScript("OnClick", function(self)
-        local phrase = self._phraseDef
-        if phrase then ECB:InsertPhrase(phrase.text, phrase.preferredChannel) end
+    btn:SetScript("OnClick", function()
+        local phrase = btn._phraseDef
+        if not phrase then return end
+
+        local isSlashCommand = type(phrase.text) == "string"
+            and string.match(phrase.text, "^%s*/%S+") ~= nil
+        -- The secure overlay executes slash commands configured for Send on
+        -- click. Fall back to inserting the command if secure actions are not
+        -- available on this client.
+        if isSlashCommand and phrase.sendOnClick
+            and btn._secureActionActive then
+            return
+        end
+
+        if phrase.sendOnClick and not isSlashCommand then
+            ECB:SendPhrase(phrase.text, phrase.preferredChannel)
+        else
+            ECB:InsertPhrase(phrase.text, phrase.preferredChannel)
+        end
     end)
 
     return btn
@@ -313,15 +334,65 @@ function ECB:SyncPhraseButtons()
     if not self.mainFrame then return end
 
     local phrases = type(self.db.phrases) == "table" and self.db.phrases or {}
+    local canUpdateSecureActions = not InCombatLockdown or not InCombatLockdown()
     for i, phrase in ipairs(phrases) do
         if type(phrase) ~= "table" then phrase = {} end
         local btn = self.phraseButtons[i]
         if not btn then
+            if not canUpdateSecureActions then break end
             btn = CreatePhraseButton(self.mainFrame)
             self.phraseButtons[i] = btn
         end
 
         btn._phraseDef = phrase
+        local slashCommand = type(phrase.text) == "string"
+            and string.match(phrase.text, "^%s*/%S+") ~= nil
+        local macroText = phrase.sendOnClick and slashCommand and phrase.text or nil
+        if canUpdateSecureActions then
+            if macroText and not btn._secureActionButton
+                and not btn._secureActionUnavailable then
+                local ok, secureButton = pcall(function()
+                    local button = CreateFrame(
+                        "Button", nil, UIParent, "SecureActionButtonTemplate")
+                    button:EnableMouse(false)
+                    button:SetFrameStrata(btn:GetFrameStrata())
+                    button:SetFrameLevel(btn:GetFrameLevel() + 1)
+                    button:RegisterForClicks("LeftButtonUp")
+                    button:SetAttribute("useOnKeyDown", false)
+                    button:SetScript("OnEnter", function()
+                        GameTooltip:SetOwner(button, "ANCHOR_TOP")
+                        local currentPhrase = btn._phraseDef
+                        if not currentPhrase then return end
+                        local tooltip = currentPhrase.tooltip
+                        if type(tooltip) ~= "string" or tooltip == "" then
+                            tooltip = currentPhrase.text
+                        end
+                        if type(tooltip) == "string" and tooltip ~= "" then
+                            GameTooltip:AddLine(tooltip, 1, 1, 1, true)
+                            GameTooltip:AddLine("Click to send phrase.",
+                                0.75, 0.75, 0.75)
+                            GameTooltip:Show()
+                        end
+                    end)
+                    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                    return button
+                end)
+                if ok then
+                    btn._secureActionButton = secureButton
+                else
+                    btn._secureActionUnavailable = true
+                    self:DebugLog("phrase", "secure slash action unavailable", secureButton)
+                end
+            end
+
+            local secureButton = btn._secureActionButton
+            if secureButton then
+                secureButton:SetAttribute("type", macroText and "macro" or nil)
+                secureButton:SetAttribute("macrotext", macroText)
+                secureButton:EnableMouse(macroText ~= nil)
+            end
+            btn._secureActionActive = macroText ~= nil and secureButton ~= nil
+        end
         btn._buttonLabelText = FirstUTF8Character(phrase.tooltip)
         local r, g, b = GetPhraseColor(phrase)
         btn._bg:SetColorTexture(r, g, b, 1)
@@ -339,6 +410,42 @@ function ECB:SyncPhraseButtons()
         self.phraseButtons[i]:Hide()
     end
 end
+
+-- Keep secure slash-action overlays separate from regular buttons. Anchoring a
+-- protected overlay to its phrase button implicitly protects the bar layout.
+function ECB:PositionSecurePhraseButtons()
+    if InCombatLockdown and InCombatLockdown() then return end
+
+    local rootLeft = UIParent:GetLeft() or 0
+    local rootBottom = UIParent:GetBottom() or 0
+    local mainFrameVisible = self.mainFrame and self.mainFrame:IsShown()
+
+    for _, btn in ipairs(self.phraseButtons) do
+        local secureButton = btn._secureActionButton
+        if secureButton then
+            local left, bottom = btn:GetLeft(), btn:GetBottom()
+            if mainFrameVisible and btn:IsShown() and left and bottom
+                and btn._secureActionActive then
+                secureButton:ClearAllPoints()
+                secureButton:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT",
+                    left - rootLeft, bottom - rootBottom)
+                secureButton:SetSize(btn:GetWidth(), btn:GetHeight())
+                secureButton:Show()
+            else
+                secureButton:Hide()
+            end
+        end
+    end
+end
+
+local securePhraseActionEvents = CreateFrame("Frame")
+securePhraseActionEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+securePhraseActionEvents:SetScript("OnEvent", function()
+    if not ECB.mainFrame then return end
+    ECB:SyncPhraseButtons()
+    ECB:RefreshButtons()
+    ECB:PositionSecurePhraseButtons()
+end)
 
 local function GetCustomChannelColor(channel)
     local info = channel and ChatTypeInfo
@@ -454,6 +561,7 @@ function ECB:RefreshButtons()
     else
         self.mainFrame:SetSize(total, size)
     end
+    self:PositionSecurePhraseButtons()
 end
 
 -------------------------------------------------------------------------------
@@ -472,6 +580,7 @@ function ECB:ToggleBarVisibility()
         ECB_DB.barHidden = false
         self.db.barHidden = false
     end
+    self:PositionSecurePhraseButtons()
 end
 
 -------------------------------------------------------------------------------
@@ -480,6 +589,7 @@ end
 -- button, then reflows the layout so there are no gaps.
 -------------------------------------------------------------------------------
 function ECB:UpdateButtonVisibility()
+    self:DebugLog("buttons", "update visibility")
     for i, btn in ipairs(self.buttons) do
         if C.CHANNELS[i].visible() then btn:Show() else btn:Hide() end
     end
@@ -513,6 +623,8 @@ end
 function ECB:UpdateActiveIndicator()
     local activeChatType = self.activeChatType  -- plain field read, no method call
     local activeChannelTarget = self.activeChannelTarget
+    self:DebugLog("chat", "active indicator", "chat type",
+        activeChatType or "none", "channel target", activeChannelTarget or "none")
     local chatBoxOpen    = activeChatType ~= nil
     local inactiveAlpha  = chatBoxOpen and 0.5 or 1.0
     local buttons        = self.buttons
@@ -563,6 +675,7 @@ end
 -- Does NOT write to ECB_DB — persistence is the caller's responsibility.
 -------------------------------------------------------------------------------
 function ECB:ApplySettings(settings)
+    self:DebugLog("settings", "apply settings")
     self.db.bubbleSize     = settings.bubbleSize
     self.db.bubbleSpacing  = settings.bubbleSpacing
     self.db.vertical       = settings.vertical

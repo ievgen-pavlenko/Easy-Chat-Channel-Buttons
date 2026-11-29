@@ -1,6 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [1.3.0] - 2026-11-29
+### Added
+- Added a per-phrase `Send on click` option to send phrases immediately or run slash commands such as `/readycheck`, while leaving any existing chat draft untouched
+
+### Changed
+- Reduced the download size while preserving the in-game addon icon
 
 ## [1.2.2] - 2026-10-14
 ### Changed

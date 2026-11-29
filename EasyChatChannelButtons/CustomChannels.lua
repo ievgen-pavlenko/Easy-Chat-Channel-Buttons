@@ -168,6 +168,7 @@ function ECB:DiscoverActiveCustomChannels()
         or not C_ChatInfo.GetNumActiveChannels
         or not C_ChatInfo.GetChannelShortcut
         or not C_ChatInfo.GetChannelInfoFromIdentifier then
+        self:DebugLog("custom-channel", "channel discovery APIs unavailable")
         return result
     end
 
@@ -203,6 +204,11 @@ function ECB:DiscoverActiveCustomChannels()
         if a.localID == b.localID then return a.name < b.name end
         return a.localID < b.localID
     end)
+    for _, channel in ipairs(result) do
+        self:DebugLog("custom-channel", "discovered", channel.name,
+            "local ID", channel.localID, "type", channel.channelType)
+    end
+    self:DebugLog("custom-channel", "discovery complete", #result, "available channels")
     return result
 end
 
@@ -270,6 +276,8 @@ end
 -------------------------------------------------------------------------------
 function ECB:RefreshCustomChannels(allowInitialSeed)
     local channels = self:DiscoverActiveCustomChannels()
+    self:DebugLog("custom-channel", "refresh", #channels, "channels",
+        "initial seed allowed", allowInitialSeed == true)
     self.activeCustomChannels = channels
     self.activeCustomChannelsByIdentity,
         self.activeCustomChannelsByName,
@@ -285,6 +293,7 @@ function ECB:RefreshCustomChannels(allowInitialSeed)
         self.db.customChannels = self:CopyTable(favorites)
         ECB_DB.customChannels = self:CopyTable(favorites)
         ECB_DB.customChannelsInitialized = true
+        self:DebugLog("custom-channel", "seeded favorites", #favorites)
         if self._blizzPanel and self._blizzPanel:IsShown() then
             self.workingCopy.customChannels = self:CopyTable(favorites)
             self.savedBeforeEdit.customChannels = self:CopyTable(favorites)
@@ -313,6 +322,7 @@ end
 -------------------------------------------------------------------------------
 function ECB:SetCustomChannelFavorites(favorites)
     favorites = self:NormalizeCustomChannelFavorites(favorites)
+    self:DebugLog("custom-channel", "favorites updated", #favorites)
     self.workingCopy.customChannels = self:CopyTable(favorites)
     ECB_DB.customChannels = self:CopyTable(favorites)
     ECB_DB.customChannelsInitialized = true

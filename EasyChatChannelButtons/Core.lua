@@ -139,6 +139,20 @@ ECB.activeCustomChannelsByIdentity = {}
 ECB.activeCustomChannelsByName = {}
 ECB.activeCustomChannelsByLocalID = {}
 
+-- Debug logging is intentionally session-only and can only be changed with
+-- /ecb debug. It is not part of SavedVariables or the settings UI.
+ECB.debugEnabled = false
+
+function ECB:DebugLog(category, ...)
+    if not self.debugEnabled then return end
+
+    local parts = { "|cff8888ffECB debug|r [" .. tostring(category or "general") .. "]" }
+    for index = 1, select("#", ...) do
+        parts[#parts + 1] = tostring(select(index, ...))
+    end
+    print(table.concat(parts, " "))
+end
+
 -- Config working copies
 ECB.db              = {}   -- runtime settings (mirrors ECB_DB)
 ECB.workingCopy     = {}   -- values being edited in the config UI
@@ -357,6 +371,7 @@ eventFrame:RegisterEvent("UPDATE_CHAT_COLOR")
 eventFrame:RegisterEvent("CHANNEL_UI_UPDATE")
 
 eventFrame:SetScript("OnEvent", function(_, event)
+    ECB:DebugLog("event", event)
     if event == "PLAYER_LOGIN" then
         OnLogin()
     elseif event == "UPDATE_CHAT_COLOR" then
@@ -388,20 +403,33 @@ end)
 --   /ecb config     opens the config UI
 --   /ecb lock       locks the frame position
 --   /ecb unlock     unlocks the frame position
+--   /ecb debug      toggles session-only debug logging
 -------------------------------------------------------------------------------
 SLASH_EASYCHATCHANNELBUTTONS1 = "/ecb"
 SlashCmdList["EASYCHATCHANNELBUTTONS"] = function(msg)
     local cmd = strtrim(msg):lower()
+    ECB:DebugLog("command", cmd == "" and "<empty>" or cmd)
     if cmd == "" or cmd == "config" then
         ECB:OpenConfig()
     elseif cmd == "lock" then
         ECB:LockFrame()
     elseif cmd == "unlock" then
         ECB:UnlockFrame()
+    elseif cmd == "debug" then
+        ECB.debugEnabled = not ECB.debugEnabled
+        print("|cff00ff00Easy Chat Channel Buttons:|r Debug logging "
+            .. (ECB.debugEnabled and "enabled for this session." or "disabled."))
+    elseif cmd == "debug on" then
+        ECB.debugEnabled = true
+        print("|cff00ff00Easy Chat Channel Buttons:|r Debug logging enabled for this session.")
+    elseif cmd == "debug off" then
+        ECB.debugEnabled = false
+        print("|cff00ff00Easy Chat Channel Buttons:|r Debug logging disabled.")
     else
         print("|cff00ff00Easy Chat Channel Buttons:|r Usage:")
         print("  |cffffcc00/ecb|r or |cffffcc00/ecb config|r \226\128\147 open settings")
         print("  |cffffcc00/ecb lock|r                    \226\128\147 lock frame position")
         print("  |cffffcc00/ecb unlock|r                  \226\128\147 unlock frame position")
+        print("  |cffffcc00/ecb debug|r [on|off]          \226\128\147 toggle session-only debug logging")
     end
 end

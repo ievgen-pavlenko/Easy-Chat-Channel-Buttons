@@ -11,6 +11,7 @@ local C = ns.Constants
 -- EditBox can escape literal pipes while moving text through the clipboard.
 local PHRASE_EXPORT_HEADER_V1 = "ECBPHRASESv1:"
 local PHRASE_EXPORT_HEADER_V2 = "ECBPHRASESv2:"
+local PHRASE_EXPORT_HEADER_V3 = "ECBPHRASESv3:"
 local MAX_IMPORT_BYTES = 262144
 local MAX_IMPORT_PHRASES = 200
 local MAX_FIELD_BYTES = 4096
@@ -37,7 +38,7 @@ function ECB:SerializePhrases(phrases, phraseDraftBehavior)
     phrases = type(phrases) == "table" and phrases or {}
     phraseDraftBehavior = self:NormalizePhraseDraftBehavior(phraseDraftBehavior)
 
-    local result = { PHRASE_EXPORT_HEADER_V2, tostring(#phrases), ";" }
+    local result = { PHRASE_EXPORT_HEADER_V3, tostring(#phrases), ";" }
     AppendField(result, phraseDraftBehavior)
     for _, phrase in ipairs(phrases) do
         phrase = type(phrase) == "table" and phrase or {}
@@ -52,6 +53,7 @@ function ECB:SerializePhrases(phrases, phraseDraftBehavior)
         AppendField(result, text)
         AppendField(result, tooltip)
         AppendField(result, preferredChannel)
+        AppendField(result, phrase.sendOnClick == true and "1" or "0")
         result[#result + 1] = r .. "," .. g .. "," .. b .. ";"
     end
     return table.concat(result)
@@ -93,7 +95,10 @@ function ECB:DeserializePhrases(exportText)
     if #data > MAX_IMPORT_BYTES then return nil, "Export text is too large." end
 
     local version, position
-    if string.sub(data, 1, #PHRASE_EXPORT_HEADER_V2) == PHRASE_EXPORT_HEADER_V2 then
+    if string.sub(data, 1, #PHRASE_EXPORT_HEADER_V3) == PHRASE_EXPORT_HEADER_V3 then
+        version = 3
+        position = #PHRASE_EXPORT_HEADER_V3 + 1
+    elseif string.sub(data, 1, #PHRASE_EXPORT_HEADER_V2) == PHRASE_EXPORT_HEADER_V2 then
         version = 2
         position = #PHRASE_EXPORT_HEADER_V2 + 1
     elseif string.sub(data, 1, #PHRASE_EXPORT_HEADER_V1) == PHRASE_EXPORT_HEADER_V1 then
@@ -135,7 +140,7 @@ function ECB:DeserializePhrases(exportText)
         if not tooltip then return nil, "Phrase " .. i .. " has an invalid tooltip field." end
 
         local preferredChannel = C.DEFAULT_PHRASE_CHANNEL
-        if version == 2 then
+        if version >= 2 then
             preferredChannel, position, err = ReadField(data, position)
             if not preferredChannel then
                 return nil, "Phrase " .. i .. " has an invalid channel field."
@@ -143,6 +148,19 @@ function ECB:DeserializePhrases(exportText)
             if not C.PHRASE_CHANNEL_BY_KEY[preferredChannel] then
                 return nil, "Phrase " .. i .. " has an unknown preferred channel."
             end
+        end
+
+        local sendOnClick = false
+        if version >= 3 then
+            local sendValue
+            sendValue, position, err = ReadField(data, position)
+            if not sendValue then
+                return nil, "Phrase " .. i .. " has an invalid send setting."
+            end
+            if sendValue ~= "0" and sendValue ~= "1" then
+                return nil, "Phrase " .. i .. " has an unknown send setting."
+            end
+            sendOnClick = sendValue == "1"
         end
 
         local colorEnd = string.find(data, ";", position, true)
@@ -159,6 +177,7 @@ function ECB:DeserializePhrases(exportText)
             text = text,
             tooltip = tooltip,
             preferredChannel = preferredChannel,
+            sendOnClick = sendOnClick,
             color = { r = r / 255, g = g / 255, b = b / 255 },
         }
     end

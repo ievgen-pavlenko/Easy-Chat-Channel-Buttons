@@ -516,8 +516,8 @@ local function CreatePhraseEditor(parent, topAnchor)
 
     local rows = {}
     local Refresh
-    local ROW_HEIGHT = 109
-    local ROW_STEP = 113
+    local ROW_HEIGHT = 132
+    local ROW_STEP = 136
     local channelMenu = CreateDarkOptionMenu(
         "EasyChatChannelButtonsPhraseChannelDropdown", 170,
         C.PHRASE_CHANNEL_OPTIONS)
@@ -746,6 +746,21 @@ local function CreatePhraseEditor(parent, topAnchor)
         end)
         row._tooltipEdit = tooltipEdit
 
+        local sendCheck = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+        sendCheck:SetSize(20, 20)
+        sendCheck:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -105)
+        local sendLabel = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        sendLabel:SetPoint("LEFT", sendCheck, "RIGHT", 2, 0)
+        sendLabel:SetText("Send on click")
+        sendCheck:SetHitRectInsets(0, -(sendLabel:GetStringWidth() + 4), 0, 0)
+        sendCheck:SetScript("OnClick", function(self)
+            local phrase = row._index and ECB.workingCopy.phrases[row._index]
+            if not phrase then return end
+            phrase.sendOnClick = self:GetChecked() == true
+            PersistPhraseChanges()
+        end)
+        row._sendCheck = sendCheck
+
         rows[index] = row
         return row
     end
@@ -778,6 +793,7 @@ local function CreatePhraseEditor(parent, topAnchor)
                 C.GetPhraseChannelOption(phrase.preferredChannel))
             row._textEdit:SetText(type(phrase.text) == "string" and phrase.text or "")
             row._tooltipEdit:SetText(type(phrase.tooltip) == "string" and phrase.tooltip or "")
+            row._sendCheck:SetChecked(phrase.sendOnClick == true)
             local color = type(phrase.color) == "table"
                 and phrase.color or C.PHRASE_COLORS[1]
             row._colorTex:SetColorTexture(
@@ -932,7 +948,7 @@ local function CreatePhraseTransferDialog()
         end
 
         status:SetText("")
-        local behaviorNotice = transfer.version == 2
+        local behaviorNotice = transfer.version >= 2
             and "\n\nThis will also replace the When Chat Has Text setting." or ""
         local popup = StaticPopup_Show(
             "ECB_CONFIRM_PHRASE_IMPORT", tostring(#transfer.phrases),
@@ -965,7 +981,7 @@ StaticPopupDialogs["ECB_CONFIRM_PHRASE_IMPORT"] = {
         -- it even if the legacy Interface Options panel later fires Cancel;
         -- unrelated settings still restore from their original snapshot.
         ECB.savedBeforeEdit.phrases = ECB:CopyTable(transfer.phrases)
-        if transfer.version == 2 and transfer.phraseDraftBehavior then
+        if transfer.version >= 2 and transfer.phraseDraftBehavior then
             local behavior = ECB:NormalizePhraseDraftBehavior(
                 transfer.phraseDraftBehavior)
             ECB.workingCopy.phraseDraftBehavior = behavior
