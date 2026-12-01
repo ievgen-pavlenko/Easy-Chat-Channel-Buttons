@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.1] - 2026-12-01
+### Changed
+- Updated compatibility for WoW Retail 12.1.7 so the addon is recognized as up to date
+
 ## [1.3.0] - 2026-11-29
 ### Added
 - Added a per-phrase `Send on click` option to send phrases immediately or run slash commands such as `/readycheck`, while leaving any existing chat draft untouched

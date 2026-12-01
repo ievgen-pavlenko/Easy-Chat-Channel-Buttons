@@ -4,7 +4,7 @@
 
 Instead of typing `/s`, `/y`, `/em`, `/g`, `/o`, `/p`, `/raid`, `/i`, `/bg`, or a changing numbered-channel command, you can choose the right chat with one click without losing anything you have already typed.
 
-Create reusable phrase buttons for group instructions, greetings, recruitment messages, Mythic+ notes, roleplay, and other frequently used text. A phrase can keep the current chat or switch to a preferred channel before inserting its text at the cursor — it is never sent automatically.
+Create reusable phrase buttons for group instructions, greetings, recruitment messages, Mythic+ notes, roleplay, and other frequently used text. By default, a phrase is inserted at the cursor and is not sent. Enable **Send on click** for a phrase to send it immediately or run a slash command such as `/readycheck`.
 
 The addon integrates cleanly with both the default World of Warcraft UI and **ElvUI**.
 
@@ -14,8 +14,8 @@ The addon integrates cleanly with both the default World of Warcraft UI and **El
 
 * Small colored circular buttons on a freely movable bar
 * One-click access to built-in chats and favorite numbered channels
-* Prepared Phrase buttons with custom text, tooltip, color, and preferred channel
-* Existing chat text is preserved when changing channels or inserting phrases
+* Prepared Phrase buttons with custom text, tooltip, color, preferred channel, and optional **Send on click** behavior
+* Existing chat text is preserved when changing channels or inserting phrases; sending a phrase leaves the current draft untouched
 * Active channel highlighting and dimmed inactive buttons while chat is open
 * Button colors match your personal chat color settings
 * Unavailable buttons hide automatically without leaving empty gaps
@@ -44,10 +44,11 @@ Each Prepared Phrase can have:
 * Individual button color
 * A preferred chat channel
 * A custom position in the phrase list
+* An optional **Send on click** setting to send its text immediately or run a slash command
 
 **Current** is the default preferred channel. A phrase can also target Say, Yell, Emote, Guild, Officer, Party, Raid, Instance Chat, or Battleground. If the selected channel is unavailable, the phrase silently keeps the current chat instead.
 
-Clicking a phrase inserts its text at the current cursor position without automatically sending the message. If chat is closed, the addon opens it first.
+By default, clicking a phrase inserts its text at the current cursor position without sending it. If chat is closed, the addon opens it first. Enable **Send on click** to send the phrase immediately or run slash commands such as `/readycheck`. Sending a phrase leaves any existing chat draft untouched. The game may block direct message sending in some situations.
 
 Use **When Chat Has Text** to control what happens when a non-empty draft is already open in another channel:
 
@@ -55,7 +56,7 @@ Use **When Chat Has Text** to control what happens when a non-empty draft is alr
 * **Keep Current Channel** — insert the phrase without switching the draft
 * **Do Not Insert** — leave a draft for another channel unchanged
 
-Use **Duplicate** to copy a phrase together with its text, tooltip, color, and preferred channel. Arrow controls move individual phrases up or down, and the button bar updates immediately.
+Use **Duplicate** to copy a phrase together with its text, tooltip, color, preferred channel, and **Send on click** setting. Arrow controls move individual phrases up or down, and the button bar updates immediately.
 
 ***
 
@@ -79,7 +80,7 @@ Prepared phrases can be transferred between characters, accounts, or installatio
 
 * **Export Phrases** creates a copyable export string
 * **Import Phrases** validates pasted data and asks for confirmation before replacing settings
-* Phrase order, text, tooltips, colors, preferred channels, and **When Chat Has Text** are preserved
+* Phrase order, text, tooltips, colors, preferred channels, **Send on click**, and **When Chat Has Text** are preserved
 * Older phrase exports remain supported
 
 ***
@@ -132,6 +133,7 @@ Group order runs from left to right in horizontal layout and from top to bottom 
 # Compatibility
 
 * **World of Warcraft Retail / Midnight**
+* **WoW Forever**
 * **Default World of Warcraft UI**
 * **ElvUI**
 
