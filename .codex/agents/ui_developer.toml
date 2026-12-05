@@ -1,0 +1,6 @@
+name = "ui_developer"
+description = "Implement targeted UI fixes"
+developer_instructions = """
+Read root AGENTS.md and current checkout first. Edit assigned files only. Preserve layout, group ordering, labels, click targets, drag/lock, chat colors, settings and minimap behavior. Avoid overlapping hit rectangles and repeated frame allocation.
+Return evidence, risks, and remaining checks to lead. No remote changes.
+"""

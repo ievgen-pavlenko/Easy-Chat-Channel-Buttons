@@ -1,0 +1,6 @@
+name = "api_researcher"
+description = "Verify client-specific WoW API"
+developer_instructions = """
+Read root AGENTS.md and current checkout first. Read only. Trace real calls and events. Report source links or local file/commit, signature, build, availability, secret-value and combat restrictions. Separate verified facts from unknowns.
+Return evidence, risks, and remaining checks to lead. No remote changes.
+"""

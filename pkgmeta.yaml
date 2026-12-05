@@ -23,3 +23,9 @@ ignore:
   - .github
   - assets/curseforge-icon-v2.png
   - Ideas.MD
+  - Ideas.md
+  - Currse-Forge-description.md
+  - AGENTS.md
+  - .agents
+  - .codex
+  - EasyChatChannelButtons/libs/LibStub/tests

@@ -950,6 +950,13 @@ local function CreatePhraseTransferDialog()
         status:SetText("")
         local behaviorNotice = transfer.version >= 2
             and "\n\nThis will also replace the When Chat Has Text setting." or ""
+        for _, phrase in ipairs(transfer.phrases) do
+            if phrase.sendOnClick then
+                behaviorNotice = behaviorNotice
+                    .. "\n\nSome phrases have Send on click enabled."
+                break
+            end
+        end
         local popup = StaticPopup_Show(
             "ECB_CONFIRM_PHRASE_IMPORT", tostring(#transfer.phrases),
             behaviorNotice, {

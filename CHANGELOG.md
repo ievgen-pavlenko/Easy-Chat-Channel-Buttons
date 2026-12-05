@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.2] - 2026-12-05
+### Fixed
+- Send on click skips both sending and slash commands when the selected channel is unavailable.
+- Restored import of v3 prepared phrase exports, including the draft behavior setting.
+- Updated chat switching and startup to use Blizzard's current chat APIs when available.
+
+### Changed
+- Send on click still works for text and can run slash commands out of combat. Slash command buttons now move and hide with the bar.
+
 ## [1.3.1] - 2026-12-01
 ### Changed
 - Updated compatibility for WoW Retail 12.1.7 so the addon is recognized as up to date

@@ -1,0 +1,6 @@
+name = "compatibility"
+description = "Review Retail and Forever compatibility"
+developer_instructions = """
+Read root AGENTS.md and current checkout first. Read only. Compare actual build-specific APIs, TOC and dependency compatibility. Identify missing evidence and graceful fallback; do not invent interface values.
+Return evidence, risks, and remaining checks to lead. No remote changes.
+"""

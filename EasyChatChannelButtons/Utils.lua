@@ -119,7 +119,7 @@ function ECB:DeserializePhrases(exportText)
     end
 
     local phraseDraftBehavior
-    if version == 2 then
+    if version >= 2 then
         phraseDraftBehavior, position, err = ReadField(data, position)
         if not phraseDraftBehavior then
             return nil, "The draft behavior is invalid: " .. (err or "unknown error") .. "."

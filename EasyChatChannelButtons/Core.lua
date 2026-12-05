@@ -244,7 +244,10 @@ local function OnLogin()
     -- ChatEdit_UpdateHeader is NOT hooked: OnAttributeChanged already fires
     -- for every path that calls it, so hooking both would call
     -- UpdateActiveIndicator twice per switch.
-    for i = 1, NUM_CHAT_WINDOWS do
+    local chatFrameConstants = Constants and Constants.ChatFrameConstants
+    local maxChatWindows = chatFrameConstants and chatFrameConstants.MaxChatWindows
+        or NUM_CHAT_WINDOWS or 0
+    for i = 1, maxChatWindows do
         local editBox = _G["ChatFrame" .. i .. "EditBox"]
         if editBox then
             -- Pre-allocate the OnShow timer closure once per editBox so each
@@ -317,7 +320,7 @@ local function OnLogin()
     if C_Timer and C_Timer.After then
         C_Timer.After(0, function()
             if not ECB.mainFrame then return end
-            for i = 1, NUM_CHAT_WINDOWS do
+            for i = 1, maxChatWindows do
                 local editBox = _G["ChatFrame" .. i .. "EditBox"]
                 if editBox and editBox:IsVisible() then
                     ECB.activeChatType = editBox:GetAttribute("chatType")
@@ -338,7 +341,7 @@ local function OnLogin()
             -- nothing to do
         else
             local found = false
-            for i = 1, NUM_CHAT_WINDOWS do
+            for i = 1, maxChatWindows do
                 local editBox = _G["ChatFrame" .. i .. "EditBox"]
                 if editBox and editBox:IsVisible() then
                     ECB.activeChatType = editBox:GetAttribute("chatType")

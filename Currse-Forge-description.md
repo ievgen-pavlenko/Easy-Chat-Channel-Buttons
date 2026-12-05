@@ -4,7 +4,7 @@
 
 Instead of typing `/s`, `/y`, `/em`, `/g`, `/o`, `/p`, `/raid`, `/i`, `/bg`, or a changing numbered-channel command, you can choose the right chat with one click without losing anything you have already typed.
 
-Create reusable phrase buttons for group instructions, greetings, recruitment messages, Mythic+ notes, roleplay, and other frequently used text. By default, a phrase is inserted at the cursor and is not sent. Enable **Send on click** for a phrase to send it immediately or run a slash command such as `/readycheck`.
+Create reusable phrase buttons for group instructions, greetings, recruitment messages, Mythic+ notes, roleplay, and other frequently used text. Click a phrase to insert it at the cursor. Enable **Send on click** for a phrase to send it immediately or run its slash command out of combat.
 
 The addon integrates cleanly with both the default World of Warcraft UI and **ElvUI**.
 
@@ -15,7 +15,7 @@ The addon integrates cleanly with both the default World of Warcraft UI and **El
 * Small colored circular buttons on a freely movable bar
 * One-click access to built-in chats and favorite numbered channels
 * Prepared Phrase buttons with custom text, tooltip, color, preferred channel, and optional **Send on click** behavior
-* Existing chat text is preserved when changing channels or inserting phrases; sending a phrase leaves the current draft untouched
+* Existing chat text is preserved when changing channels or inserting phrases
 * Active channel highlighting and dimmed inactive buttons while chat is open
 * Button colors match your personal chat color settings
 * Unavailable buttons hide automatically without leaving empty gaps
@@ -44,11 +44,11 @@ Each Prepared Phrase can have:
 * Individual button color
 * A preferred chat channel
 * A custom position in the phrase list
-* An optional **Send on click** setting to send its text immediately or run a slash command
+* An optional **Send on click** setting
 
-**Current** is the default preferred channel. A phrase can also target Say, Yell, Emote, Guild, Officer, Party, Raid, Instance Chat, or Battleground. If the selected channel is unavailable, the phrase silently keeps the current chat instead.
+**Current** is the default preferred channel. A phrase can also target Say, Yell, Emote, Guild, Officer, Party, Raid, Instance Chat, or Battleground. In insertion mode, an unavailable preferred channel falls back to **Current**.
 
-By default, clicking a phrase inserts its text at the current cursor position without sending it. If chat is closed, the addon opens it first. Enable **Send on click** to send the phrase immediately or run slash commands such as `/readycheck`. Sending a phrase leaves any existing chat draft untouched. The game may block direct message sending in some situations.
+Clicking a phrase inserts its text at the current cursor position by default. If chat is closed, the addon opens it first. **Send on click** sends that phrase or runs its slash command out of combat, if the game allows it. If the selected channel is unavailable, the click has no effect on chat and runs no command. Your existing draft stays untouched.
 
 Use **When Chat Has Text** to control what happens when a non-empty draft is already open in another channel:
 

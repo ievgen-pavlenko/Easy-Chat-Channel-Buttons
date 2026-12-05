@@ -15,7 +15,7 @@ A World of Warcraft addon that adds small colored circular chat channel buttons 
 - Favorite numbered text channels (`/1` through `/20`), including zone and player-created channels
 - Custom channel favorites follow changing channel numbers automatically and hide while unavailable
 - Prepared phrase bubbles with custom text, tooltip, and color
-- Clicking a phrase bubble inserts its text at the chat cursor by default; the optional **Send on click** setting sends phrases immediately or runs slash commands such as `/readycheck`
+- Clicking a phrase bubble inserts text at the chat cursor by default. Enable **Send on click** for a phrase to send it immediately or run its slash command out of combat.
 - Prepared Phrases can keep the current chat or switch to a preferred built-in channel before inserting their text
 - Configurable handling for existing non-empty chat drafts when a phrase prefers another channel
 - Built-in chats, numbered channel Favorites, and Prepared Phrases are separated by a shared configurable 10–60 px group gap
@@ -51,11 +51,13 @@ On the first launch with this feature, the addon adds all currently available nu
 
 ## Prepared Phrases
 
-Open the addon settings with `/ecb`, then use **Add Phrase** in the **Prepared Phrases** section. Each phrase has editable text, its own hover tooltip, an individual color, and a **Channel** dropdown. **Current** keeps the active chat type; Say, Yell, Emote, Guild, Officer, Party, Raid, Instance Chat, and Battleground switch the chat before inserting the phrase without sending it. Enable **Send on click** to try to send that phrase immediately; phrases beginning with `/` run as slash commands. The game may block direct sending, and any existing chat draft is left untouched. If a preferred channel is unavailable, the phrase uses **Current**.
+Open the addon settings with `/ecb`, then use **Add Phrase** in the **Prepared Phrases** section. Each phrase has editable text, its own hover tooltip, an individual color, and a **Channel** dropdown. **Current** keeps the active chat type; Say, Yell, Emote, Guild, Officer, Party, Raid, Instance Chat, and Battleground switch the chat before inserting the phrase. In insertion mode, an unavailable preferred channel falls back to **Current**.
 
-**When Chat Has Text** controls phrases inserted into an existing non-empty draft: **Use Preferred Channel** preserves the draft and switches it, **Keep Current Channel** inserts without switching, and **Do Not Insert** leaves a draft for another channel unchanged. These settings do not change phrases configured to send on click; those send only the phrase and leave the draft untouched. Use **Duplicate** to create an editable copy directly after a phrase with the same text, tooltip, color, preferred channel, and send setting. The arrow buttons beside each phrase number move the phrase up or down and immediately update its position on the button bar. **Button Group Order** under **Appearance** can place Prepared Phrases before, between, or after the chat-button groups. The shared **Group Spacing** slider controls the gaps between Prepared Phrases, built-in chats, and numbered channel Favorites.
+**Send on click** is off by default. Enable it for a phrase to send that phrase immediately or run a slash command such as `/readycheck` out of combat. If the selected channel is unavailable, the phrase is neither sent nor inserted and any slash command is blocked. An allowed slash command still determines its own destination. Your existing chat draft stays untouched.
 
-**Export Phrases** includes the ordered phrase list, preferred channels, send-on-click choices, and **When Chat Has Text** selection. **Import Phrases** accepts current and older exports, validates them, and asks for confirmation before replacing the transferred settings. Older exports assign **Current** and insert-on-click to every imported phrase and leave the local **When Chat Has Text** selection unchanged.
+**When Chat Has Text** controls phrases inserted into an existing non-empty draft: **Use Preferred Channel** preserves the draft and switches it, **Keep Current Channel** inserts without switching, and **Do Not Insert** leaves a draft for another channel unchanged. Use **Duplicate** to create an editable copy directly after a phrase with the same text, tooltip, color, preferred channel, and send setting. The arrow buttons beside each phrase number move the phrase up or down and immediately update its position on the button bar. **Button Group Order** under **Appearance** can place Prepared Phrases before, between, or after the chat-button groups. The shared **Group Spacing** slider controls the gaps between Prepared Phrases, built-in chats, and numbered channel Favorites.
+
+**Export Phrases** includes the ordered phrase list, preferred channels, **Send on click** choices, and **When Chat Has Text** selection. **Import Phrases** accepts v1, v2, and v3 exports and asks for confirmation before replacing the transferred settings. v1 and v2 exports default to insertion, while v3 preserves the send setting. v1 also assigns **Current** to every phrase and leaves the local **When Chat Has Text** selection unchanged.
 
 ## Installation
 
@@ -68,7 +70,7 @@ Open the addon settings with `/ecb`, then use **Add Phrase** in the **Prepared P
 
 - **WoW Retail:** 12.1.7 (Interface 120107); also declares support for 12.1.5, 12.1.0, 12.0.7, 12.0.5, and 12.0.1
 - **WoW Forever:** Interface 16001
-- **ElvUI:** Compatible — uses the standard slash-command chat path that ElvUI hooks into
+- **ElvUI:** Uses the standard chat edit box and slash-command path
 
 ## Author
 
