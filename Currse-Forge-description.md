@@ -13,6 +13,7 @@ The addon integrates cleanly with both the default World of Warcraft UI and **El
 # Features
 
 * Small colored circular buttons on a freely movable bar
+* Shaded buttons with gold rims by default. Enable **Float button** under **Appearance** to restore the original flat style.
 * One-click access to built-in chats and favorite numbered channels
 * Prepared Phrase buttons with custom text, tooltip, color, preferred channel, and optional **Send on click** behavior
 * Existing chat text is preserved when changing channels or inserting phrases

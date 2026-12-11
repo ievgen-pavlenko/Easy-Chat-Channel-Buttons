@@ -56,6 +56,8 @@ C.PHRASE_COLORS = {
 -- Textures
 -------------------------------------------------------------------------------
 C.CIRCLE_MASK_TEX = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+C.BUTTON_BORDER_TEX = "Interface\\AddOns\\EasyChatChannelButtons\\ButtonBorder"
+C.BUTTON_ORB_TEX = "Interface\\AddOns\\EasyChatChannelButtons\\ButtonOrb"
 
 -------------------------------------------------------------------------------
 -- Tooltip strings

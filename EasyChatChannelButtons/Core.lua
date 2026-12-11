@@ -111,6 +111,7 @@ end
 ECB.defaults = {
     bubbleSize         = 10,
     bubbleSpacing      = 7,
+    floatButtons       = false,
     vertical           = false,
     barHidden          = false,
     hiddenChannels     = {},

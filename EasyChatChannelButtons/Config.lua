@@ -1384,7 +1384,7 @@ end
 -- A single ECB:ApplySettings call at the end applies all values at once.
 -------------------------------------------------------------------------------
 local function ApplyDefaults(sizeSlider, spacingSlider, groupGapSlider, verticalCheck,
-                             showLabelsCheck, comfortableTargetsCheck,
+                             floatButtonsCheck, showLabelsCheck, comfortableTargetsCheck,
                              channelCheckboxes, groupOrderSelector,
                              draftBehaviorSelector, refreshPhrases)
     local d = ECB:GetDefaults()   -- fresh CopyTable of ECB.defaults
@@ -1394,6 +1394,7 @@ local function ApplyDefaults(sizeSlider, spacingSlider, groupGapSlider, vertical
     spacingSlider:SetValue(d.bubbleSpacing) -- updates thumb + label; skips pipeline
     groupGapSlider:SetValue(d.phraseGroupSpacing)
     verticalCheck:SetChecked(d.vertical)    -- syncs checkbox; skips pipeline
+    floatButtonsCheck:SetChecked(d.floatButtons)
     showLabelsCheck:SetChecked(d.showButtonLabels)
     comfortableTargetsCheck:SetChecked(d.comfortableClickTargets)
     for _, cb in pairs(channelCheckboxes) do
@@ -1500,6 +1501,17 @@ function ECB:CreateBlizzardConfig()
         local checked = self:GetChecked()
         ECB.workingCopy.vertical = checked
         ECB_DB.vertical = checked
+        ECB:ApplySettings(ECB.workingCopy)
+    end)
+
+    local floatButtonsCheck = CreateLabeledCheckbox(panel, "Float button", verticalCheck, 0)
+    floatButtonsCheck:ClearAllPoints()
+    floatButtonsCheck:SetPoint("LEFT", verticalCheck, "LEFT", 140, 0)
+    floatButtonsCheck:SetScript("OnClick", function(self)
+        if updating then return end
+        local checked = self:GetChecked() and true or false
+        ECB.workingCopy.floatButtons = checked
+        ECB_DB.floatButtons = checked
         ECB:ApplySettings(ECB.workingCopy)
     end)
 
@@ -1643,7 +1655,7 @@ function ECB:CreateBlizzardConfig()
     defaultsBtn:SetPoint("TOPLEFT", builtInBottomAnchor, "BOTTOMLEFT", 0, -6)
     defaultsBtn:SetScript("OnClick", function()
         ApplyDefaults(sizeSlider, spacingSlider, groupGapSlider, verticalCheck,
-            showLabelsCheck, comfortableTargetsCheck, channelCheckboxes,
+            floatButtonsCheck, showLabelsCheck, comfortableTargetsCheck, channelCheckboxes,
             groupOrderSelector, draftBehaviorSelector, refreshPhrases)
     end)
 
@@ -1694,6 +1706,7 @@ function ECB:CreateBlizzardConfig()
     panel._spacingSlider     = spacingSlider
     panel._groupGapSlider    = groupGapSlider
     panel._verticalCheck     = verticalCheck
+    panel._floatButtonsCheck = floatButtonsCheck
     panel._showLabelsCheck   = showLabelsCheck
     panel._comfortableTargetsCheck = comfortableTargetsCheck
     panel._channelCheckboxes = channelCheckboxes
@@ -1715,6 +1728,7 @@ function ECB:CreateBlizzardConfig()
         spacingSlider:SetValue(ECB.workingCopy.bubbleSpacing)
         groupGapSlider:SetValue(ECB.workingCopy.phraseGroupSpacing)
         verticalCheck:SetChecked(ECB.workingCopy.vertical)
+        floatButtonsCheck:SetChecked(ECB.workingCopy.floatButtons == true)
         showLabelsCheck:SetChecked(ECB.workingCopy.showButtonLabels == true)
         comfortableTargetsCheck:SetChecked(
             ECB.workingCopy.comfortableClickTargets == true)
@@ -1745,7 +1759,7 @@ function ECB:CreateBlizzardConfig()
     panel.cancel  = CancelEditing
     panel.default = function()
         ApplyDefaults(sizeSlider, spacingSlider, groupGapSlider, verticalCheck,
-            showLabelsCheck, comfortableTargetsCheck, channelCheckboxes,
+            floatButtonsCheck, showLabelsCheck, comfortableTargetsCheck, channelCheckboxes,
             groupOrderSelector, draftBehaviorSelector, refreshPhrases)
     end
 
@@ -1807,6 +1821,9 @@ function ECB:OpenConfig()
     local groupGapSlider = ui._groupGapSlider or ui._phraseGapSlider
     if groupGapSlider then groupGapSlider:SetValue(self.workingCopy.phraseGroupSpacing) end
     if ui._verticalCheck then ui._verticalCheck:SetChecked(self.workingCopy.vertical)    end
+    if ui._floatButtonsCheck then
+        ui._floatButtonsCheck:SetChecked(self.workingCopy.floatButtons == true)
+    end
     if ui._showLabelsCheck then
         ui._showLabelsCheck:SetChecked(self.workingCopy.showButtonLabels == true)
     end

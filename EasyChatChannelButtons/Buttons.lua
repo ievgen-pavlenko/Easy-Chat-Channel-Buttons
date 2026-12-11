@@ -73,8 +73,13 @@ local function AddCircleMask(tex, parent)
     tex:AddMaskTexture(mask)
 end
 
+local function GetButtonBorderWidth()
+    return ECB.db.floatButtons == true and 0 or 3
+end
+
 local function GetButtonSlotSize()
     local size = tonumber(ECB.db.bubbleSize) or ECB.defaults.bubbleSize
+    size = size + GetButtonBorderWidth() * 2
     if ECB.db.comfortableClickTargets then return math.max(20, size) end
     return size
 end
@@ -113,6 +118,27 @@ end
 local function UpdateCircularButtonGeometry(btn, visualSize, slotSize)
     btn:SetSize(slotSize, slotSize)
     if btn._visual then btn._visual:SetSize(visualSize, visualSize) end
+
+    -- Bubble Size always describes the colored disk. Reserve the outer border
+    -- in the slot so neighboring buttons cannot overlap at zero spacing.
+    local floating = ECB.db.floatButtons == true
+    local borderWidth = GetButtonBorderWidth()
+    btn._bezel:ClearAllPoints()
+    btn._bezel:SetPoint("TOPLEFT", btn._visual, "TOPLEFT", -borderWidth, borderWidth)
+    btn._bezel:SetPoint("BOTTOMRIGHT", btn._visual, "BOTTOMRIGHT", borderWidth, -borderWidth)
+    local activeRingWidth = borderWidth + 2
+    btn._ring:ClearAllPoints()
+    btn._ring:SetPoint("TOPLEFT", btn._visual, "TOPLEFT", -activeRingWidth, activeRingWidth)
+    btn._ring:SetPoint("BOTTOMRIGHT", btn._visual, "BOTTOMRIGHT", activeRingWidth, -activeRingWidth)
+    if floating then
+        btn._bezel:Hide()
+        btn._orbShading:Hide()
+        if btn._glow then btn._glow:Show() end
+    else
+        btn._bezel:Show()
+        btn._orbShading:Show()
+        if btn._glow then btn._glow:Hide() end
+    end
 
     local label = btn._bubbleLabel
     if not label then return end
@@ -168,13 +194,27 @@ local function CreateCircularButtonBase(parent)
     ring:Hide()
     btn._ring = ring
 
-    local bg = btn:CreateTexture(nil, "BACKGROUND", nil, 0)
+    -- Draw the gold rim behind the channel color.
+    local bezel = btn:CreateTexture(nil, "BACKGROUND", nil, 0)
+    bezel:SetAllPoints(visual)
+    bezel:SetTexture(C.BUTTON_BORDER_TEX)
+    bezel:SetBlendMode("BLEND")
+    btn._bezel = bezel
+
+    local bg = btn:CreateTexture(nil, "BACKGROUND", nil, 1)
     bg:SetAllPoints(visual)
     AddCircleMask(bg, btn)
     btn._bg = bg
 
+    -- The neutral shading preserves the color of every channel and phrase.
+    local orbShading = btn:CreateTexture(nil, "BACKGROUND", nil, 2)
+    orbShading:SetAllPoints(bg)
+    orbShading:SetTexture(C.BUTTON_ORB_TEX)
+    AddCircleMask(orbShading, btn)
+    btn._orbShading = orbShading
+
     local highlight = btn:CreateTexture(nil, "HIGHLIGHT", nil, 0)
-    highlight:SetAllPoints(visual)
+    highlight:SetAllPoints(bg)
     highlight:SetColorTexture(1, 1, 1, 0.22)
     AddCircleMask(highlight, btn)
 
@@ -196,17 +236,9 @@ end
 -- CreateChannelButton (module-private)
 -- Builds one circular button for the given channel definition.
 --
--- Visual structure (both paths — no templates, no square backdrops):
---
---   Button  (plain Frame, alpha 0, completely transparent — no art, no border)
---    └─ bg   BACKGROUND texture  SetColorTexture(r,g,b,1)  + circle mask
---    └─ hl   HIGHLIGHT  texture  SetColorTexture(1,1,1,.22) + circle mask
---
--- The button frame itself is never painted; only the two masked textures are
--- visible.  This produces a clean circular dot with zero square edges.
---
--- If ElvUI is loaded, a very subtle outer glow ring is added behind the fill
--- to soften the circle edge — still fully circular (masked), no squares.
+-- The default style shades the colored fill and adds a gold border.
+-- Float button restores the plain dot and
+-- optional ElvUI glow. The outer active-channel ring is shared by both styles.
 -------------------------------------------------------------------------------
 local function CreateChannelButton(parent, channelDef)
     local btn = CreateCircularButtonBase(parent)
@@ -668,6 +700,7 @@ function ECB:ApplySettings(settings)
     self:DebugLog("settings", "apply settings")
     self.db.bubbleSize     = settings.bubbleSize
     self.db.bubbleSpacing  = settings.bubbleSpacing
+    self.db.floatButtons   = settings.floatButtons == true
     self.db.vertical       = settings.vertical
     self.db.hiddenChannels = settings.hiddenChannels or {}
     self.db.customChannels = self:NormalizeCustomChannelFavorites(settings.customChannels)

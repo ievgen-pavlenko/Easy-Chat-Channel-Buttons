@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.0] - 2026-12-11
+### Added
+- All button groups now use shaded colored orbs with gold outer rims.
+- Added **Float button** under Appearance to restore the original borderless style.
+
 ## [1.3.2] - 2026-12-05
 ### Fixed
 - Send on click skips both sending and slash commands when the selected channel is unavailable.
