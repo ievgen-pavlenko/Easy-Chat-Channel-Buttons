@@ -39,6 +39,8 @@ Position is stored in `ECB_DB` and restored automatically on login.
 
 ## Settings and Accessibility
 
+The setup wizard opens once per account, including for existing installations when the wizard is first introduced. Choose **Gold Rim Buttons** or **Float Buttons** for the borderless style, then choose whether buttons show labels. Each step previews Say, Guild, and Party. Run `/ecb setup` to reopen the wizard anytime.
+
 Open the addon settings with `/ecb`. Appearance controls adjust bubble size, spacing, group spacing, and bar orientation. **Button Group Order** arranges Built-ins, Numbered Channels, and Prepared Phrases from left to right in horizontal layout or top to bottom in vertical layout. The **Built-in Buttons** grid uses checked boxes for buttons that should be shown whenever their chat type is available.
 
 Buttons look like colored orbs with a muted gold rim with a recessed inner edge by default. **Bubble Size** controls the colored disk; the border adds 3 px on each side, which the layout and click targets include to prevent neighboring buttons from overlapping. Enable **Float button** under **Appearance** to restore the original borderless circles and their original dimensions (including their ElvUI glow). This applies to all button groups.

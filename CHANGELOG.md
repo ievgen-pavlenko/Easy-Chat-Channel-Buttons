@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.1] - Unreleased
+### Added
+- Added a two-step setup wizard that opens once per account, including when upgrading from an earlier version.
+- Choose **Gold Rim Buttons** or **Float Buttons**, then choose whether to show button labels. Both steps preview Say, Guild, and Party.
+- Use `/ecb setup` to reopen the wizard at any time.
+
 ## [1.4.0] - 2026-12-11
 ### Added
 - All button groups now use shaded colored orbs with gold outer rims.

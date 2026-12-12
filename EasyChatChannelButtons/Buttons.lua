@@ -73,6 +73,54 @@ local function AddCircleMask(tex, parent)
     tex:AddMaskTexture(mask)
 end
 
+function ECB:CreateButtonStylePreview(parent, channel, offset)
+    local disk = parent:CreateTexture(nil, "ARTWORK", nil, 2)
+    disk:SetSize(34, 34)
+    disk:SetPoint("BOTTOM", parent, "BOTTOM", offset, 44)
+    AddCircleMask(disk, parent)
+
+    local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("TOP", disk, "BOTTOM", 0, -6)
+    label:SetText(channel.tooltip)
+
+    local initial = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    initial:SetPoint("CENTER", disk, "CENTER")
+    initial:SetText(channel.label)
+    initial:SetTextColor(1, 1, 1)
+    initial:SetShadowColor(0, 0, 0, 1)
+    initial:SetShadowOffset(1, -1)
+
+    local rim = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+    rim:SetPoint("TOPLEFT", disk, "TOPLEFT", -5, 5)
+    rim:SetPoint("BOTTOMRIGHT", disk, "BOTTOMRIGHT", 5, -5)
+    rim:SetTexture(C.BUTTON_BORDER_TEX)
+
+    local shading = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+    shading:SetAllPoints(disk)
+    shading:SetTexture(C.BUTTON_ORB_TEX)
+    AddCircleMask(shading, parent)
+
+    local glow
+    if self:IsElvUILoaded() then
+        glow = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+        glow:SetPoint("TOPLEFT", disk, "TOPLEFT", -2, 2)
+        glow:SetPoint("BOTTOMRIGHT", disk, "BOTTOMRIGHT", 2, -2)
+        AddCircleMask(glow, parent)
+    end
+
+    return function(floating, showLabels)
+        local r, g, b = self:GetChannelColor(channel)
+        disk:SetColorTexture(r, g, b, 1)
+        rim:SetShown(not floating)
+        shading:SetShown(not floating)
+        initial:SetShown(showLabels)
+        if glow then
+            glow:SetColorTexture(r, g, b, 0.35)
+            glow:SetShown(floating)
+        end
+    end
+end
+
 local function GetButtonBorderWidth()
     return ECB.db.floatButtons == true and 0 or 3
 end

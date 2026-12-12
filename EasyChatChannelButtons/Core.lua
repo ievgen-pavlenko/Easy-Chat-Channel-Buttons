@@ -386,13 +386,16 @@ eventFrame:SetScript("OnEvent", function(_, event)
     elseif event == "PLAYER_ENTERING_WORLD" then
         if ECB.mainFrame then
             ECB:UpdateButtonVisibility()
-            local function RefreshDeferredChannels()
-                if ECB.mainFrame then ECB:RefreshCustomChannels(true) end
+            local function FinishWorldEntry()
+                if not ECB.mainFrame then return end
+                ECB:RefreshCustomChannels(true)
+                -- Wait for the world-entry UI transition before showing setup.
+                if ECB_DB.setupWizardShown ~= true then ECB:ShowSetupWizard() end
             end
             if C_Timer and C_Timer.After then
-                C_Timer.After(0, RefreshDeferredChannels)
+                C_Timer.After(0, FinishWorldEntry)
             else
-                RefreshDeferredChannels()
+                FinishWorldEntry()
             end
         end
     else
@@ -405,6 +408,7 @@ end)
 -- Slash commands
 --   /ecb            opens the config UI
 --   /ecb config     opens the config UI
+--   /ecb setup      opens the button style wizard
 --   /ecb lock       locks the frame position
 --   /ecb unlock     unlocks the frame position
 --   /ecb debug      toggles session-only debug logging
@@ -415,6 +419,8 @@ SlashCmdList["EASYCHATCHANNELBUTTONS"] = function(msg)
     ECB:DebugLog("command", cmd == "" and "<empty>" or cmd)
     if cmd == "" or cmd == "config" then
         ECB:OpenConfig()
+    elseif cmd == "setup" then
+        ECB:ShowSetupWizard()
     elseif cmd == "lock" then
         ECB:LockFrame()
     elseif cmd == "unlock" then
@@ -432,6 +438,7 @@ SlashCmdList["EASYCHATCHANNELBUTTONS"] = function(msg)
     else
         print("|cff00ff00Easy Chat Channel Buttons:|r Usage:")
         print("  |cffffcc00/ecb|r or |cffffcc00/ecb config|r \226\128\147 open settings")
+        print("  |cffffcc00/ecb setup|r                   \226\128\147 open the button style wizard")
         print("  |cffffcc00/ecb lock|r                    \226\128\147 lock frame position")
         print("  |cffffcc00/ecb unlock|r                  \226\128\147 unlock frame position")
         print("  |cffffcc00/ecb debug|r [on|off]          \226\128\147 toggle session-only debug logging")

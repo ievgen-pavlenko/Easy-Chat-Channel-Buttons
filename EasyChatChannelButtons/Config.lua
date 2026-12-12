@@ -107,6 +107,131 @@ local function CreateTopCloseButton(parent)
     return button
 end
 
+local function CreateSetupWizard(self)
+    local dialog = CreateFrame("Frame", "EasyChatChannelButtonsSetupWizard", UIParent)
+    dialog:Hide()
+    dialog:SetSize(380, 196)
+    dialog:SetPoint("CENTER")
+    dialog:SetFrameStrata("DIALOG")
+    dialog:EnableMouse(true)
+    RegisterEscapeWindow(dialog)
+    CreateTopCloseButton(dialog)
+
+    local border = dialog:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints()
+    border:SetColorTexture(0.30, 0.30, 0.35, 0.95)
+
+    local background = dialog:CreateTexture(nil, "BACKGROUND", nil, 1)
+    background:SetPoint("TOPLEFT", 1, -1)
+    background:SetPoint("BOTTOMRIGHT", -1, 1)
+    background:SetColorTexture(0.055, 0.055, 0.075, 0.98)
+
+    local title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+
+    local hint = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hint:SetPoint("BOTTOM", 0, 11)
+    hint:SetText("Change anytime in /ecb > Appearance.")
+
+    local function CreateChoiceCard()
+        local card = CreateDarkButton(dialog, 166, 116, "")
+        card._label:ClearAllPoints()
+        card._label:SetPoint("TOP", 0, -11)
+
+        local current = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        current:SetPoint("BOTTOM", 0, 9)
+        current:SetText("Current")
+        return card, current
+    end
+
+    local left, leftCurrent = CreateChoiceCard()
+    left:SetPoint("BOTTOMLEFT", 16, 34)
+    local right, rightCurrent = CreateChoiceCard()
+    right:SetPoint("BOTTOMRIGHT", -16, 34)
+
+    local previewOffsets = { SAY = -50, GUILD = 0, PARTY = 50 }
+    local leftPreviews, rightPreviews = {}, {}
+    for _, channel in ipairs(C.CHANNELS) do
+        local offset = previewOffsets[channel.key]
+        if offset then
+            leftPreviews[#leftPreviews + 1] = self:CreateButtonStylePreview(left, channel, offset)
+            rightPreviews[#rightPreviews + 1] = self:CreateButtonStylePreview(right, channel, offset)
+        end
+    end
+
+    local choosingLabels = false
+    local function ShowStep()
+        local floating = self.db.floatButtons == true
+        local labels = self.db.showButtonLabels == true
+        if choosingLabels then
+            title:SetText("Show Button Labels?")
+            left._label:SetText("Without Labels")
+            right._label:SetText("Show Labels")
+            leftCurrent:SetShown(not labels)
+            rightCurrent:SetShown(labels)
+            for index, updatePreview in ipairs(leftPreviews) do
+                updatePreview(floating, false)
+                rightPreviews[index](floating, true)
+            end
+        else
+            title:SetText("Choose Your Chat Button Style")
+            left._label:SetText("Gold Rim Buttons")
+            right._label:SetText("Float Buttons")
+            leftCurrent:SetShown(not floating)
+            rightCurrent:SetShown(floating)
+            for index, updatePreview in ipairs(leftPreviews) do
+                updatePreview(false, labels)
+                rightPreviews[index](true, labels)
+            end
+        end
+    end
+
+    local function ChooseOption(enabled)
+        if InCombatLockdown and InCombatLockdown() then
+            print("Easy Chat Channel Buttons: You can change button appearance after combat.")
+            return
+        end
+
+        local setting = choosingLabels and "showButtonLabels" or "floatButtons"
+        local checkbox = choosingLabels and self._blizzPanel._showLabelsCheck
+            or self._blizzPanel._floatButtonsCheck
+        ECB_DB[setting] = enabled
+        self.db[setting] = enabled
+        self.workingCopy[setting] = enabled
+        self.savedBeforeEdit[setting] = enabled
+        checkbox:SetChecked(enabled)
+        self:RefreshButtons()
+        self:UpdateActiveIndicator()
+
+        if choosingLabels then
+            dialog:Hide()
+        else
+            choosingLabels = true
+            ShowStep()
+        end
+    end
+
+    left:SetScript("OnClick", function() ChooseOption(false) end)
+    right:SetScript("OnClick", function() ChooseOption(true) end)
+
+    dialog:SetScript("OnShow", function()
+        choosingLabels = false
+        ShowStep()
+        ECB_DB.setupWizardShown = true
+    end)
+
+    return dialog
+end
+
+function ECB:ShowSetupWizard()
+    if not self._blizzPanel then return end
+
+    if not self._setupWizard then
+        self._setupWizard = CreateSetupWizard(self)
+    end
+    self._setupWizard:Show()
+end
+
 -------------------------------------------------------------------------------
 -- CreateLabeledSlider (module-private)
 -- Returns a plain Slider (no Blizzard OptionsSliderTemplate chrome) with:
