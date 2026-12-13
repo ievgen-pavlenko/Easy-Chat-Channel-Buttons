@@ -170,10 +170,151 @@ local function CreateLabeledSlider(parent, cfg, anchorFrame, offsetY, width)
     return slider
 end
 
+local function CreateWizardPreviews(self, parent)
+    local offsets = { SAY = -50, GUILD = 0, PARTY = 50 }
+    local previews = {}
+    for _, channel in ipairs(C.CHANNELS) do
+        local offset = offsets[channel.key]
+        if offset then
+            previews[#previews + 1] = self:CreateButtonStylePreview(parent, channel, offset)
+        end
+    end
+
+    return function(floating, labels, size)
+        for _, render in ipairs(previews) do
+            render(floating, labels, size)
+        end
+    end
+end
+
+local function CanSeeWizardButton(self, dialog)
+    local bar = self.mainFrame
+    if not bar or not bar:IsVisible() then return false end
+
+    local screenX, screenY, screenWidth, screenHeight = UIParent:GetRect()
+    local dialogX, dialogY, dialogWidth, dialogHeight = dialog:GetRect()
+    if not screenX or not dialogX then return false end
+
+    for _, group in ipairs({ self.buttons, self.customChannelButtons, self.phraseButtons }) do
+        for _, button in ipairs(group) do
+            if button:IsVisible() then
+                local x, y, width, height = button:GetRect()
+                if x then
+                    local rightEdge, topEdge = x + width, y + height
+                    local onScreen = x >= screenX and y >= screenY
+                        and rightEdge <= screenX + screenWidth and topEdge <= screenY + screenHeight
+                    local clearOfWizard = rightEdge <= dialogX or x >= dialogX + dialogWidth
+                        or topEdge <= dialogY or y >= dialogY + dialogHeight
+                    if onScreen and clearOfWizard then return true end
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function CreateWizardSizePage(self, dialog, title)
+    local page = CreateFrame("Frame", nil, dialog)
+    page:SetAllPoints()
+    page:Hide()
+
+    local sample = CreateFrame("Frame", nil, page)
+    sample:SetAllPoints()
+    local renderSample = CreateWizardPreviews(self, sample)
+    local slider = CreateLabeledSlider(page, C.SLIDER.bubbleSize, title, -12, 270)
+    local layoutPending = false
+
+    local function RefreshLayout()
+        layoutPending = false
+        self:RefreshButtons()
+    end
+
+    local function RefreshPreview()
+        local value = floor(slider:GetValue() + 0.5)
+        slider._valueLabel:SetText(tostring(value))
+        local inCombat = InCombatLockdown and InCombatLockdown()
+        if not inCombat then
+            local previewSize = value ~= self.db.bubbleSize and value or nil
+            if layoutPending or self.wizardPreviewBubbleSize ~= previewSize then
+                self.wizardPreviewBubbleSize = previewSize
+                RefreshLayout()
+            end
+        end
+
+        local showSample = inCombat or not CanSeeWizardButton(self, dialog)
+        sample:SetShown(showSample)
+        if showSample then
+            renderSample(self.db.floatButtons == true, self.db.showButtonLabels == true, value)
+        end
+    end
+
+    slider:SetScript("OnValueChanged", function()
+        if page:IsVisible() then RefreshPreview() end
+    end)
+    page:SetScript("OnShow", function()
+        page:RegisterEvent("PLAYER_REGEN_DISABLED")
+        page:RegisterEvent("PLAYER_REGEN_ENABLED")
+        RefreshPreview()
+    end)
+    page:SetScript("OnEvent", function(_, event)
+        if page:IsVisible() then
+            RefreshPreview()
+        else
+            page:UnregisterEvent(event)
+            if layoutPending then RefreshLayout() end
+        end
+    end)
+
+    local function Close()
+        if not page:IsShown() then return end
+        page:Hide()
+        page:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        layoutPending = layoutPending or self.wizardPreviewBubbleSize ~= nil
+        self.wizardPreviewBubbleSize = nil
+        if layoutPending and InCombatLockdown and InCombatLockdown() then return end
+
+        page:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        if layoutPending then RefreshLayout() end
+    end
+
+    return page, slider, Close
+end
+
+local function CreateWizardChoiceCard(self, dialog)
+    local card = CreateDarkButton(dialog, 166, 116, "")
+    card._label:ClearAllPoints()
+    card._label:SetPoint("TOP", 0, -11)
+
+    local current = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    current:SetPoint("BOTTOM", 0, 9)
+    current:SetText("Current")
+    local renderPreview = CreateWizardPreviews(self, card)
+    return card, function(name, selected, floating, labels)
+        card._label:SetText(name)
+        current:SetShown(selected)
+        renderPreview(floating, labels)
+    end
+end
+
+local function SaveWizardSetting(self, setting, value)
+    ECB_DB[setting] = value
+    self.db[setting] = value
+    self.workingCopy[setting] = value
+    self.savedBeforeEdit[setting] = value
+end
+
+local function CanChangeWizardSettings()
+    if InCombatLockdown and InCombatLockdown() then
+        print("Easy Chat Channel Buttons: You can change button appearance after combat.")
+        return false
+    end
+    return true
+end
+
 local function CreateSetupWizard(self)
     local dialog = CreateFrame("Frame", "EasyChatChannelButtonsSetupWizard", UIParent)
     dialog:Hide()
-    dialog:SetSize(380, 196)
+    dialog:SetSize(380, 225)
     dialog:SetPoint("CENTER")
     dialog:SetFrameStrata("DIALOG")
     dialog:EnableMouse(true)
@@ -196,209 +337,100 @@ local function CreateSetupWizard(self)
     hint:SetPoint("BOTTOM", 0, 11)
     hint:SetText("Change anytime in /ecb > Appearance.")
 
-    local function CreateChoiceCard()
-        local card = CreateDarkButton(dialog, 166, 116, "")
-        card._label:ClearAllPoints()
-        card._label:SetPoint("TOP", 0, -11)
+    local left, renderLeft = CreateWizardChoiceCard(self, dialog)
+    left:SetPoint("BOTTOMLEFT", 16, 62)
+    local right, renderRight = CreateWizardChoiceCard(self, dialog)
+    right:SetPoint("BOTTOMRIGHT", -16, 62)
 
-        local current = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        current:SetPoint("BOTTOM", 0, 9)
-        current:SetText("Current")
-        return card, current
-    end
+    local back = CreateDarkButton(dialog, 90, 24, "Back")
+    back:SetPoint("BOTTOMLEFT", 16, 30)
+    local nextButton = CreateDarkButton(dialog, 90, 24, "Next")
+    nextButton:SetPoint("BOTTOMRIGHT", -16, 30)
+    local sizePage, sizeSlider, closeSizePage = CreateWizardSizePage(self, dialog, title)
 
-    local left, leftCurrent = CreateChoiceCard()
-    left:SetPoint("BOTTOMLEFT", 16, 34)
-    local right, rightCurrent = CreateChoiceCard()
-    right:SetPoint("BOTTOMRIGHT", -16, 34)
-
-    local previewOffsets = { SAY = -50, GUILD = 0, PARTY = 50 }
-    local sizePage = CreateFrame("Frame", nil, dialog)
-    sizePage:SetAllPoints()
-    sizePage:Hide()
-
-    local sizePreview = CreateFrame("Frame", nil, sizePage)
-    sizePreview:SetAllPoints()
-    local sizeSlider = CreateLabeledSlider(sizePage, C.SLIDER.bubbleSize, title, -12, 270)
-    local finish = CreateDarkButton(sizePage, 90, 24, "Finish")
-    finish:SetPoint("BOTTOMRIGHT", -16, 32)
-
-    local leftPreviews, rightPreviews, sizePreviews = {}, {}, {}
-    for _, channel in ipairs(C.CHANNELS) do
-        local offset = previewOffsets[channel.key]
-        if offset then
-            leftPreviews[#leftPreviews + 1] = self:CreateButtonStylePreview(left, channel, offset)
-            rightPreviews[#rightPreviews + 1] = self:CreateButtonStylePreview(right, channel, offset)
-            sizePreviews[#sizePreviews + 1] = self:CreateButtonStylePreview(sizePreview, channel, offset)
-        end
-    end
-
-    local choosingLabels = false
-
-    local function CanSeeBar()
-        local bar = self.mainFrame
-        if not bar or not bar:IsVisible() then return false end
-
-        local screenX, screenY, screenWidth, screenHeight = UIParent:GetRect()
-        local dialogX, dialogY, dialogWidth, dialogHeight = dialog:GetRect()
-        if not screenX or not dialogX then return false end
-
-        for _, group in ipairs({ self.buttons, self.customChannelButtons, self.phraseButtons }) do
-            for _, button in ipairs(group) do
-                if button:IsVisible() then
-                    local x, y, width, height = button:GetRect()
-                    if x then
-                        local rightEdge, topEdge = x + width, y + height
-                        local onScreen = x >= screenX and y >= screenY
-                            and rightEdge <= screenX + screenWidth and topEdge <= screenY + screenHeight
-                        local clearOfWizard = rightEdge <= dialogX or x >= dialogX + dialogWidth
-                            or topEdge <= dialogY or y >= dialogY + dialogHeight
-                        if onScreen and clearOfWizard then return true end
-                    end
-                end
-            end
-        end
-        return false
-    end
-
-    local function RefreshSizePreview(value)
-        sizeSlider._valueLabel:SetText(tostring(value))
-        local inCombat = InCombatLockdown and InCombatLockdown()
-        if not inCombat then
-            local previewSize = value ~= self.db.bubbleSize and value or nil
-            if self.wizardPreviewBubbleSize ~= previewSize then
-                self.wizardPreviewBubbleSize = previewSize
-                self:RefreshButtons()
-            end
-        end
-
-        local showSample = inCombat or not CanSeeBar()
-        sizePreview:SetShown(showSample)
-        if showSample then
-            for _, updatePreview in ipairs(sizePreviews) do
-                updatePreview(self.db.floatButtons == true, self.db.showButtonLabels == true, value)
-            end
-        end
-    end
-
-    sizeSlider:SetScript("OnValueChanged", function(_, rawValue)
-        if sizePage:IsVisible() then RefreshSizePreview(floor(rawValue + 0.5)) end
-    end)
-
-    local function ShowSizeStep()
-        left:Hide()
-        right:Hide()
-        title:SetText("Choose Your Button Size")
-        sizeSlider:SetValue(self.db.bubbleSize)
-        sizePage:Show()
-        dialog:RegisterEvent("PLAYER_REGEN_DISABLED")
-        dialog:RegisterEvent("PLAYER_REGEN_ENABLED")
-        RefreshSizePreview(floor(sizeSlider:GetValue() + 0.5))
-    end
-
+    local step = 1
     local function ShowStep()
+        local choosingSize = step == 3
+        back:SetShown(step > 1)
+        nextButton._label:SetText(choosingSize and "Finish" or "Next")
+        left:SetShown(not choosingSize)
+        right:SetShown(not choosingSize)
+
+        if choosingSize then
+            title:SetText("Choose Your Button Size")
+            sizePage:Show()
+            return
+        end
+
+        closeSizePage()
         local floating = self.db.floatButtons == true
         local labels = self.db.showButtonLabels == true
-        if choosingLabels then
+        if step == 2 then
             title:SetText("Show Button Labels?")
-            left._label:SetText("Without Labels")
-            right._label:SetText("Show Labels")
-            leftCurrent:SetShown(not labels)
-            rightCurrent:SetShown(labels)
-            for index, updatePreview in ipairs(leftPreviews) do
-                updatePreview(floating, false)
-                rightPreviews[index](floating, true)
-            end
+            renderLeft("Without Labels", not labels, floating, false)
+            renderRight("Show Labels", labels, floating, true)
         else
             title:SetText("Choose Your Chat Button Style")
-            left._label:SetText("Gold Rim Buttons")
-            right._label:SetText("Float Buttons")
-            leftCurrent:SetShown(not floating)
-            rightCurrent:SetShown(floating)
-            for index, updatePreview in ipairs(leftPreviews) do
-                updatePreview(false, labels)
-                rightPreviews[index](true, labels)
-            end
+            renderLeft("Gold Rim Buttons", not floating, false, labels)
+            renderRight("Float Buttons", floating, true, labels)
         end
     end
 
     local function ChooseOption(enabled)
-        if InCombatLockdown and InCombatLockdown() then
-            print("Easy Chat Channel Buttons: You can change button appearance after combat.")
-            return
-        end
+        if not CanChangeWizardSettings() then return end
 
-        local setting = choosingLabels and "showButtonLabels" or "floatButtons"
-        local checkbox = choosingLabels and self._blizzPanel._showLabelsCheck
-            or self._blizzPanel._floatButtonsCheck
-        ECB_DB[setting] = enabled
-        self.db[setting] = enabled
-        self.workingCopy[setting] = enabled
-        self.savedBeforeEdit[setting] = enabled
-        checkbox:SetChecked(enabled)
+        if step == 2 then
+            SaveWizardSetting(self, "showButtonLabels", enabled)
+            self._blizzPanel._showLabelsCheck:SetChecked(enabled)
+        else
+            SaveWizardSetting(self, "floatButtons", enabled)
+            self._blizzPanel._floatButtonsCheck:SetChecked(enabled)
+        end
         self:RefreshButtons()
         self:UpdateActiveIndicator()
-
-        if choosingLabels then
-            ShowSizeStep()
-        else
-            choosingLabels = true
-            ShowStep()
-        end
+        ShowStep()
     end
 
-    left:SetScript("OnClick", function() ChooseOption(false) end)
-    right:SetScript("OnClick", function() ChooseOption(true) end)
+    local function Finish()
+        if not CanChangeWizardSettings() then return end
 
-    finish:SetScript("OnClick", function()
-        if InCombatLockdown and InCombatLockdown() then
-            print("Easy Chat Channel Buttons: You can change button appearance after combat.")
-            return
-        end
         local value = floor(sizeSlider:GetValue() + 0.5)
         self.wizardPreviewBubbleSize = nil
-        ECB_DB.bubbleSize = value
-        self.db.bubbleSize = value
-        self.workingCopy.bubbleSize = value
-        self.savedBeforeEdit.bubbleSize = value
+        SaveWizardSetting(self, "bubbleSize", value)
         local wasUpdating = updating
         updating = true
         self._blizzPanel._sizeSlider:SetValue(value)
         updating = wasUpdating
         self:RefreshButtons()
         self:UpdateActiveIndicator()
+
         local completedRevision = tonumber(ECB_DB.setupCompletedRevision) or 0
         ECB_DB.setupCompletedRevision = math.max(completedRevision, self.REQUIRED_SETUP_REVISION)
         dialog:Hide()
-    end)
+    end
 
-    dialog:SetScript("OnShow", function()
-        choosingLabels = false
-        sizePage:Hide()
-        left:Show()
-        right:Show()
+    left:SetScript("OnClick", function() ChooseOption(false) end)
+    right:SetScript("OnClick", function() ChooseOption(true) end)
+    back:SetScript("OnClick", function()
+        step = step - 1
         ShowStep()
     end)
-
-    dialog:SetScript("OnHide", function()
-        if not sizePage:IsShown() then return end
-        sizePage:Hide()
-        dialog:UnregisterEvent("PLAYER_REGEN_DISABLED")
-        local hadPreview = self.wizardPreviewBubbleSize ~= nil
-        self.wizardPreviewBubbleSize = nil
-        if hadPreview and InCombatLockdown and InCombatLockdown() then return end
-        dialog:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        if hadPreview then self:RefreshButtons() end
-    end)
-    dialog:SetScript("OnEvent", function(_, event)
-        if sizePage:IsVisible() then
-            RefreshSizePreview(floor(sizeSlider:GetValue() + 0.5))
+    nextButton:SetScript("OnClick", function()
+        if step == 3 then
+            Finish()
         else
-            dialog:UnregisterEvent(event)
-            self:RefreshButtons()
+            step = step + 1
+            ShowStep()
         end
     end)
 
+    dialog:SetScript("OnShow", function()
+        step = 1
+        closeSizePage()
+        sizeSlider:SetValue(self.db.bubbleSize)
+        ShowStep()
+    end)
+    dialog:SetScript("OnHide", closeSizePage)
     return dialog
 end
 

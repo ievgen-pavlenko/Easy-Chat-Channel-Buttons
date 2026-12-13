@@ -14,4 +14,5 @@ Use one or two specialists for ordinary tasks, more only for cross-cutting chang
 ## Validation and releases
 Run existing checks first; use installed Lua parser and TOC checks where applicable. Read .agents/skills/ecb-review/references/test-matrix.md. Distinguish static checks, mocked tests and actual game tests. Never claim unperformed tests.
 Preserve existing GitHub Actions and pkgmeta.yaml. Before any release, verify agent/dev files are excluded from actual ZIP, library externals resolve, TOC metadata and changelog agree, and existing release trigger and CurseForge project mapping are correct. No new workflows, version bumps, tags, pushes, publication, secret access or game deployment without explicit approval. Never print secrets. Do not install tools without approval.
+Write CHANGELOG.md entries and other public release notes in plain English for players. Describe what players can do, what changed in the UI, or what works better. Keep implementation details in code and engineering notes.
 Report changed files, evidence, test outcomes, unverified behavior and manual steps. For audits, do not edit unless requested.

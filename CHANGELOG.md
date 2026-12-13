@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.3] - 2026-12-13
+### Changed
+- Use **Next** and **Back** to move through setup at your own pace. You can try different styles and labels before moving on.
+- You can go back to compare styles without losing your chosen size. Click **Finish** to save it.
+
+### Fixed
+- Your saved button size returns after combat if you leave the size preview during a fight.
+
 ## [1.4.2] - 2026-12-13
 ### Added
 - Added a **Bubble Size** step to the setup wizard. Adjust the size on the live chat bar, or use the in-window preview when the bar cannot be seen.
