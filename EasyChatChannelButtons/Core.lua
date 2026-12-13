@@ -9,6 +9,9 @@
 local ECB = {}
 ns.ECB = ECB
 
+-- Increment when players need to complete a new revision of the setup wizard.
+ECB.REQUIRED_SETUP_REVISION = 2
+
 -------------------------------------------------------------------------------
 -- Button group order
 -- Kept in Core.lua because database migration runs before the later modules
@@ -365,6 +368,7 @@ end
 -------------------------------------------------------------------------------
 -- Event handler
 -------------------------------------------------------------------------------
+local setupCheckedThisSession = false
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -390,7 +394,13 @@ eventFrame:SetScript("OnEvent", function(_, event)
                 if not ECB.mainFrame then return end
                 ECB:RefreshCustomChannels(true)
                 -- Wait for the world-entry UI transition before showing setup.
-                if ECB_DB.setupWizardShown ~= true then ECB:ShowSetupWizard() end
+                if not setupCheckedThisSession then
+                    setupCheckedThisSession = true
+                    local completedRevision = tonumber(ECB_DB.setupCompletedRevision) or 0
+                    if completedRevision < ECB.REQUIRED_SETUP_REVISION then
+                        ECB:ShowSetupWizard()
+                    end
+                end
             end
             if C_Timer and C_Timer.After then
                 C_Timer.After(0, FinishWorldEntry)

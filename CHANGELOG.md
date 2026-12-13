@@ -1,6 +1,14 @@
 # Changelog
 
-## [1.4.1] - Unreleased
+## [1.4.2] - 2026-12-13
+### Added
+- Added a **Bubble Size** step to the setup wizard. Adjust the size on the live chat bar, or use the in-window preview when the bar cannot be seen.
+- Click **Finish** to save the size. Closing the wizard during this step restores the previous size.
+
+### Changed
+- The wizard tracks which setup revision you have completed. The updated wizard opens on login for players who have yet to finish it, including players who used the 1.4.1 wizard.
+
+## [1.4.1] - 2026-12-12
 ### Added
 - Added a two-step setup wizard that opens once per account, including when upgrading from an earlier version.
 - Choose **Gold Rim Buttons** or **Float Buttons**, then choose whether to show button labels. Both steps preview Say, Guild, and Party.

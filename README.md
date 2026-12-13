@@ -39,7 +39,7 @@ Position is stored in `ECB_DB` and restored automatically on login.
 
 ## Settings and Accessibility
 
-The setup wizard opens once per account, including for existing installations when the wizard is first introduced. Choose **Gold Rim Buttons** or **Float Buttons** for the borderless style, then choose whether buttons show labels. Each step previews Say, Guild, and Party. Run `/ecb setup` to reopen the wizard anytime.
+The setup wizard opens on login until you complete the current setup revision. Choose a button style, whether to show labels, and **Bubble Size**. The size slider previews the change on the button bar and shows a sample when the bar is hidden, empty, or covered by the wizard. Click **Finish** to save the size. Run `/ecb setup` to reopen the wizard anytime.
 
 Open the addon settings with `/ecb`. Appearance controls adjust bubble size, spacing, group spacing, and bar orientation. **Button Group Order** arranges Built-ins, Numbered Channels, and Prepared Phrases from left to right in horizontal layout or top to bottom in vertical layout. The **Built-in Buttons** grid uses checked boxes for buttons that should be shown whenever their chat type is available.
 

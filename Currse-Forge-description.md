@@ -10,6 +10,18 @@ The addon integrates cleanly with both the default World of Warcraft UI and **El
 
 ***
 
+# Setup Wizard
+
+The setup wizard opens on login until you complete the current setup. It guides you through three choices:
+
+1. **Button style** — choose Gold Rim Buttons or borderless Float Buttons.
+2. **Button labels** — preview Say, Guild, and Party with or without letters inside the buttons.
+3. **Bubble Size** — adjust the size on your chat bar, or use the in-window sample when the bar is out of view. Click **Finish** to save the size.
+
+Run `/ecb setup` to reopen the wizard whenever you want to change your choices.
+
+***
+
 # Features
 
 * Small colored circular buttons on a freely movable bar
@@ -125,6 +137,7 @@ Group order runs from left to right in horizontal layout and from top to bottom 
 
 ```
 /ecb or /ecb config  — open the settings panel
+/ecb setup           — open the setup wizard
 /ecb lock            — lock the button bar
 /ecb unlock          — unlock the button bar for moving
 ```
@@ -138,7 +151,7 @@ Group order runs from left to right in horizontal layout and from top to bottom 
 * **Default World of Warcraft UI**
 * **ElvUI**
 
-The addon does not modify ElvUI. When ElvUI is loaded, button edges receive a subtle glow that matches its visual style.
+The addon does not modify ElvUI. With ElvUI loaded, Float Buttons have a subtle glow.
 
 ***
 

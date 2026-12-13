@@ -108,8 +108,9 @@ function ECB:CreateButtonStylePreview(parent, channel, offset)
         AddCircleMask(glow, parent)
     end
 
-    return function(floating, showLabels)
+    return function(floating, showLabels, size)
         local r, g, b = self:GetChannelColor(channel)
+        disk:SetSize(size or 34, size or 34)
         disk:SetColorTexture(r, g, b, 1)
         rim:SetShown(not floating)
         shading:SetShown(not floating)
@@ -125,9 +126,12 @@ local function GetButtonBorderWidth()
     return ECB.db.floatButtons == true and 0 or 3
 end
 
-local function GetButtonSlotSize()
-    local size = tonumber(ECB.db.bubbleSize) or ECB.defaults.bubbleSize
-    size = size + GetButtonBorderWidth() * 2
+local function GetButtonVisualSize()
+    return ECB.wizardPreviewBubbleSize or tonumber(ECB.db.bubbleSize) or ECB.defaults.bubbleSize
+end
+
+local function GetButtonSlotSize(visualSize)
+    local size = visualSize + GetButtonBorderWidth() * 2
     if ECB.db.comfortableClickTargets then return math.max(20, size) end
     return size
 end
@@ -211,8 +215,8 @@ local function UpdateCircularButtonGeometry(btn, visualSize, slotSize)
 end
 
 local function CreateCircularButtonBase(parent)
-    local visualSize = tonumber(ECB.db.bubbleSize) or ECB.defaults.bubbleSize
-    local slotSize = GetButtonSlotSize()
+    local visualSize = GetButtonVisualSize()
+    local slotSize = GetButtonSlotSize(visualSize)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(slotSize, slotSize)
     btn:SetNormalTexture("")
@@ -573,8 +577,8 @@ end
 -- frame is resized to match the visible content exactly.
 -------------------------------------------------------------------------------
 function ECB:RefreshButtons()
-    local visualSize = self.db.bubbleSize
-    local size     = GetButtonSlotSize()
+    local visualSize = GetButtonVisualSize()
+    local size     = GetButtonSlotSize(visualSize)
     local spacing  = self.db.bubbleSpacing
     local vertical = self.db.vertical
     local groupGap = self.db.phraseGroupSpacing or 20
