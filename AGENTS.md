@@ -11,6 +11,7 @@ Act as maintainer of the existing addon, not a greenfield architect. Communicate
 - Respect combat lockdown, protected calls, taint and secret values. Do not attempt bypasses. Avoid unnecessary OnUpdate, hooks, allocations and frame creation.
 ## Delegation
 Use one or two specialists for ordinary tasks, more only for cross-cutting changes. Research/review agents must not edit; implementation agents get disjoint file ownership. Lead integrates and independently reviews diff. If subagents unavailable, perform roles sequentially.
+For Lua changes and code audits, include `code_style_reviewer` in the final review. Ask it to check local conventions and duplicated logic. If unavailable, perform this review locally.
 ## Validation and releases
 Run existing checks first; use installed Lua parser and TOC checks where applicable. Read .agents/skills/ecb-review/references/test-matrix.md. Distinguish static checks, mocked tests and actual game tests. Never claim unperformed tests.
 Preserve existing GitHub Actions and pkgmeta.yaml. Before any release, verify agent/dev files are excluded from actual ZIP, library externals resolve, TOC metadata and changelog agree, and existing release trigger and CurseForge project mapping are correct. No new workflows, version bumps, tags, pushes, publication, secret access or game deployment without explicit approval. Never print secrets. Do not install tools without approval.

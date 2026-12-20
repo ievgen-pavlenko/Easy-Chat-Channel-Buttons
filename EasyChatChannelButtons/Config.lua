@@ -4,7 +4,7 @@ local C = ns.Constants
 local floor = math.floor
 
 -- Guard: set to true while sliders are being synchronised programmatically
--- (ApplyDefaults, OnShow, OpenConfig).  Prevents OnValueChanged from writing
+-- (ApplyDefaults, OnShow).  Prevents OnValueChanged from writing
 -- into ECB.workingCopy or calling ECB:ApplySettings for values that have not
 -- actually changed as a result of user interaction.
 local updating = false
@@ -22,12 +22,12 @@ local updating = false
 --                         restored when the user clicks Cancel / X
 --
 -- Contract (enforced by code structure):
---   OnValueChanged  → ECB.workingCopy + live visual (ECB.db); never ECB_DB
+--   OnValueChanged  → working copy, live preview and saved settings
 --   OK / panel.okay → CommitWorkingCopy() → persists to ECB_DB and ECB.db
 --   Cancel / X      → CancelEditing()     → restores ECB.savedBeforeEdit
---   Defaults        → ECB.workingCopy only; no ECB_DB write until OK
+--   Defaults        → reset display settings and draft policy, keep user lists
 --
--- Programmatic SetValue calls (ApplyDefaults, OnShow, OpenConfig) set the
+-- Programmatic SetValue calls (ApplyDefaults, OnShow) set the
 -- 'updating' guard so OnValueChanged only refreshes the readout label and
 -- skips the workingCopy / ApplySettings pipeline.
 -------------------------------------------------------------------------------
@@ -468,7 +468,7 @@ end
 
 -------------------------------------------------------------------------------
 -- CreateDarkEditBox (module-private)
--- Compact single-line editor used by the prepared phrase list.
+-- Compact single-line editor used by phrases and manual channel entry.
 -------------------------------------------------------------------------------
 local function CreateDarkEditBox(parent, width)
     local edit = CreateFrame("EditBox", nil, parent)
@@ -477,7 +477,6 @@ local function CreateDarkEditBox(parent, width)
     edit:SetFontObject(GameFontHighlightSmall)
     edit:SetJustifyH("LEFT")
     edit:SetTextInsets(6, 6, 0, 0)
-    edit:SetMaxLetters(255)
 
     local border = edit:CreateTexture(nil, "BACKGROUND")
     border:SetAllPoints()
@@ -492,6 +491,24 @@ local function CreateDarkEditBox(parent, width)
     return edit
 end
 
+local function CanAddPhrase()
+    if #ECB.workingCopy.phrases < C.MAX_PHRASES then return true end
+    print("|cff00ff00Easy Chat Channel Buttons:|r The limit is " .. C.MAX_PHRASES .. " phrases.")
+    return false
+end
+
+local function PersistPhraseField(index, phrase, field, value)
+    phrase[field] = value
+    if type(ECB_DB.phrases) ~= "table" then ECB_DB.phrases = {} end
+    local saved = ECB_DB.phrases
+    if type(saved[index]) == "table" then
+        saved[index][field] = value
+    else
+        saved[index] = ECB:CopyTable(phrase)
+    end
+    ECB:UpdatePhraseField(index, phrase, field)
+end
+
 local function PersistPhraseChanges()
     local phrases = type(ECB.workingCopy.phrases) == "table"
         and ECB.workingCopy.phrases or {}
@@ -499,150 +516,6 @@ local function PersistPhraseChanges()
     ECB_DB.phrases = ECB:CopyTable(phrases)
     ECB:ApplySettings(ECB.workingCopy)
 end
-
--------------------------------------------------------------------------------
--- CreateGroupOrderSelector (module-private)
--- A custom dark dropdown that matches the rest of the settings controls.
--- A transparent dismiss layer handles outside clicks while the selector stays
--- above it so clicking the selector a second time still closes the menu.
--------------------------------------------------------------------------------
-local function CreateGroupOrderSelector(parent, anchorFrame, offsetY, onSelect)
-    local title = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("TOPLEFT", anchorFrame, "BOTTOMLEFT", 0, offsetY or -8)
-    title:SetText("Button Group Order")
-
-    local selector = CreateDarkButton(parent, 220, 22, "")
-    selector:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
-    local selectorBaseStrata = selector:GetFrameStrata()
-    local selectorBaseLevel = selector:GetFrameLevel()
-    selector._label:ClearAllPoints()
-    selector._label:SetPoint("LEFT", selector, "LEFT", 7, 0)
-    selector._label:SetPoint("RIGHT", selector, "RIGHT", -20, 0)
-    selector._label:SetJustifyH("LEFT")
-
-    local arrow = selector:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    arrow:SetPoint("RIGHT", selector, "RIGHT", -7, 0)
-    arrow:SetText("v")
-
-    local dismiss = CreateFrame("Button", nil, UIParent)
-    dismiss:SetAllPoints(UIParent)
-    dismiss:SetFrameStrata("FULLSCREEN_DIALOG")
-    dismiss:SetFrameLevel(500)
-    dismiss:RegisterForClicks("AnyUp")
-    dismiss:EnableMouse(true)
-    dismiss:Hide()
-
-    local menu = CreateFrame(
-        "Frame", "EasyChatChannelButtonsGroupOrderDropdown", UIParent)
-    menu:SetSize(220, (#ECB.GROUP_ORDER_OPTIONS * 24) + 8)
-    menu:SetPoint("TOPLEFT", selector, "BOTTOMLEFT", 0, -2)
-    menu:SetFrameStrata("FULLSCREEN_DIALOG")
-    menu:SetFrameLevel(502)
-    menu:SetClampedToScreen(true)
-    menu:EnableMouse(true)
-    menu:Hide()
-    RegisterEscapeWindow(menu)
-
-    local border = menu:CreateTexture(nil, "BACKGROUND")
-    border:SetAllPoints()
-    border:SetColorTexture(0.32, 0.32, 0.38, 1)
-    local body = menu:CreateTexture(nil, "BACKGROUND", nil, 1)
-    body:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, -1)
-    body:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -1, 1)
-    body:SetColorTexture(0.055, 0.055, 0.07, 0.99)
-
-    local rows = {}
-    for index, option in ipairs(ECB.GROUP_ORDER_OPTIONS) do
-        local optionKey = option.key
-        local row = CreateDarkButton(menu, 212, 22, option.label)
-        row:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4 - ((index - 1) * 24))
-        row._groupOrderKey = optionKey
-        row:SetScript("OnClick", function()
-            menu:Hide()
-            if onSelect then onSelect(optionKey) end
-        end)
-        rows[index] = row
-    end
-
-    local function RefreshSelection()
-        for _, row in ipairs(rows) do
-            if row._groupOrderKey == selector._groupOrder then
-                row._label:SetTextColor(1, 0.82, 0, 1)
-            else
-                row._label:SetTextColor(1, 1, 1, 1)
-            end
-        end
-    end
-
-    function selector:SetGroupOrder(value, legacyPhrasePosition)
-        local option = ECB:GetGroupOrderOption(value, legacyPhrasePosition)
-        self._groupOrder = option.key
-        self._label:SetText(option.label)
-        RefreshSelection()
-    end
-
-    function selector:CloseMenu()
-        menu:Hide()
-    end
-
-    selector:SetScript("OnClick", function()
-        GameTooltip:Hide()
-        if menu:IsShown() then
-            menu:Hide()
-        else
-            RefreshSelection()
-            dismiss:Show()
-            menu:Show()
-            menu:Raise()
-        end
-    end)
-    selector:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Button Group Order", 1, 1, 1)
-        GameTooltip:AddLine(
-            "Choose how Built-ins, Numbered Channels, and Prepared Phrases are arranged. Order runs left to right horizontally and top to bottom vertically.",
-            0.75, 0.75, 0.75, true)
-        GameTooltip:Show()
-    end)
-    selector:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    dismiss:SetScript("OnClick", function()
-        GameTooltip:Hide()
-        menu:Hide()
-    end)
-    menu:SetScript("OnShow", function(self)
-        selector:SetFrameStrata("FULLSCREEN_DIALOG")
-        selector:SetFrameLevel(501)
-        dismiss:Show()
-        if self.EnableKeyboard then self:EnableKeyboard(true) end
-        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(true) end
-    end)
-    menu:SetScript("OnKeyDown", function(self, key)
-        if key == "ESCAPE" then
-            if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
-            self:Hide()
-        elseif self.SetPropagateKeyboardInput then
-            self:SetPropagateKeyboardInput(true)
-        end
-    end)
-    menu:SetScript("OnHide", function()
-        dismiss:Hide()
-        selector:SetFrameStrata(selectorBaseStrata)
-        selector:SetFrameLevel(selectorBaseLevel)
-    end)
-
-    selector._menu = menu
-    selector._dismiss = dismiss
-    selector._title = title
-    return selector
-end
-
--------------------------------------------------------------------------------
--- Shared dark option menus
--- Phrase rows reuse one channel menu instead of allocating ten menu buttons
--- per row.  The same primitive also drives the single draft-behavior selector.
--------------------------------------------------------------------------------
-local activeDarkOptionMenu
 
 local function CreateDarkSelectorButton(parent, width, height)
     local selector = CreateDarkButton(parent, width, height or 20, "")
@@ -663,7 +536,8 @@ local function CreateDarkSelectorButton(parent, width, height)
     return selector
 end
 
-local function CreateDarkOptionMenu(name, width, options)
+-- Share the frame layers while keeping each menu's focus and dismissal rules.
+local function CreateMenuFrames(name, width, options)
     local dismiss = CreateFrame("Button", nil, UIParent)
     dismiss:SetAllPoints(UIParent)
     dismiss:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -688,7 +562,128 @@ local function CreateDarkOptionMenu(name, width, options)
     body:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, -1)
     body:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -1, 1)
     body:SetColorTexture(0.055, 0.055, 0.07, 0.99)
+    menu:SetScript("OnKeyDown", function(self, key)
+        if key == "ESCAPE" then
+            if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
+            self:Hide()
+        elseif self.SetPropagateKeyboardInput then
+            self:SetPropagateKeyboardInput(true)
+        end
+    end)
+    return menu, dismiss
+end
 
+local function PrepareMenu(menu, dismiss)
+    dismiss:Show()
+    if menu.EnableKeyboard then menu:EnableKeyboard(true) end
+    if menu.SetPropagateKeyboardInput then menu:SetPropagateKeyboardInput(true) end
+end
+
+local function HighlightOption(rows, selectedKey)
+    for _, row in ipairs(rows) do
+        if row._optionKey == selectedKey then
+            row._label:SetTextColor(1, 0.82, 0, 1)
+        else
+            row._label:SetTextColor(1, 1, 1, 1)
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- CreateGroupOrderSelector (module-private)
+-- A custom dark dropdown that matches the rest of the settings controls.
+-- A transparent dismiss layer handles outside clicks while the selector stays
+-- above it so clicking the selector a second time still closes the menu.
+-------------------------------------------------------------------------------
+local function CreateGroupOrderSelector(parent, anchorFrame, offsetY, onSelect)
+    local title = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", anchorFrame, "BOTTOMLEFT", 0, offsetY or -8)
+    title:SetText("Button Group Order")
+
+    local selector = CreateDarkSelectorButton(parent, 220, 22)
+    selector:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
+    local selectorBaseStrata = selector:GetFrameStrata()
+    local selectorBaseLevel = selector:GetFrameLevel()
+
+    local menu, dismiss = CreateMenuFrames(
+        "EasyChatChannelButtonsGroupOrderDropdown", 220, ECB.GROUP_ORDER_OPTIONS)
+    menu:SetPoint("TOPLEFT", selector, "BOTTOMLEFT", 0, -2)
+
+    local rows = {}
+    for index, option in ipairs(ECB.GROUP_ORDER_OPTIONS) do
+        local optionKey = option.key
+        local row = CreateDarkButton(menu, 212, 22, option.label)
+        row:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4 - ((index - 1) * 24))
+        row._optionKey = optionKey
+        row:SetScript("OnClick", function()
+            menu:Hide()
+            if onSelect then onSelect(optionKey) end
+        end)
+        rows[index] = row
+    end
+
+    function selector:SetGroupOrder(value, legacyPhrasePosition)
+        local option = ECB:GetGroupOrderOption(value, legacyPhrasePosition)
+        self._groupOrder = option.key
+        self._label:SetText(option.label)
+        HighlightOption(rows, self._groupOrder)
+    end
+
+    function selector:CloseMenu()
+        menu:Hide()
+    end
+
+    selector:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        if menu:IsShown() then
+            menu:Hide()
+        else
+            HighlightOption(rows, selector._groupOrder)
+            dismiss:Show()
+            menu:Show()
+            menu:Raise()
+        end
+    end)
+    selector:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Button Group Order", 1, 1, 1)
+        GameTooltip:AddLine(
+            "Choose how Built-ins, Numbered Channels, and Prepared Phrases are arranged. Order runs left to right horizontally and top to bottom vertically.",
+            0.75, 0.75, 0.75, true)
+        GameTooltip:Show()
+    end)
+    selector:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    dismiss:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        menu:Hide()
+    end)
+    menu:SetScript("OnShow", function(self)
+        selector:SetFrameStrata("FULLSCREEN_DIALOG")
+        selector:SetFrameLevel(501)
+        PrepareMenu(self, dismiss)
+    end)
+    menu:SetScript("OnHide", function()
+        dismiss:Hide()
+        selector:SetFrameStrata(selectorBaseStrata)
+        selector:SetFrameLevel(selectorBaseLevel)
+    end)
+
+    selector._menu = menu
+    selector._dismiss = dismiss
+    selector._title = title
+    return selector
+end
+
+-------------------------------------------------------------------------------
+-- Shared dark option menus
+-- Phrase rows reuse one channel menu instead of allocating ten menu buttons
+-- per row.  The same primitive also drives the single draft-behavior selector.
+-------------------------------------------------------------------------------
+local activeDarkOptionMenu
+
+local function CreateDarkOptionMenu(name, width, options)
+    local menu, dismiss = CreateMenuFrames(name, width, options)
     local optionRows = {}
     for index, option in ipairs(options) do
         local optionKey = option.key
@@ -716,13 +711,7 @@ local function CreateDarkOptionMenu(name, width, options)
         self._onSelect = onSelect
         self._anchorBaseStrata = anchor:GetFrameStrata()
         self._anchorBaseLevel = anchor:GetFrameLevel()
-        for _, row in ipairs(optionRows) do
-            if row._optionKey == selectedKey then
-                row._label:SetTextColor(1, 0.82, 0, 1)
-            else
-                row._label:SetTextColor(1, 1, 1, 1)
-            end
-        end
+        HighlightOption(optionRows, selectedKey)
 
         self:ClearAllPoints()
         self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
@@ -735,19 +724,7 @@ local function CreateDarkOptionMenu(name, width, options)
     end
 
     dismiss:SetScript("OnClick", function() menu:Hide() end)
-    menu:SetScript("OnShow", function(self)
-        dismiss:Show()
-        if self.EnableKeyboard then self:EnableKeyboard(true) end
-        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(true) end
-    end)
-    menu:SetScript("OnKeyDown", function(self, key)
-        if key == "ESCAPE" then
-            if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
-            self:Hide()
-        elseif self.SetPropagateKeyboardInput then
-            self:SetPropagateKeyboardInput(true)
-        end
-    end)
+    menu:SetScript("OnShow", function(self) PrepareMenu(self, dismiss) end)
     menu:SetScript("OnHide", function(self)
         dismiss:Hide()
         local anchor = self._anchor
@@ -815,13 +792,8 @@ local function CreatePhraseEditor(parent, topAnchor)
         local phrase = index and ECB.workingCopy.phrases[index]
         if not phrase or not ColorPickerFrame then return end
 
-        local color = type(phrase.color) == "table"
-            and phrase.color or C.PHRASE_COLORS[1]
-        local original = {
-            r = tonumber(color.r) or 0.20,
-            g = tonumber(color.g) or 0.65,
-            b = tonumber(color.b) or 1.00,
-        }
+        local r, g, b = C.GetPhraseColor(phrase)
+        local original = { r = r, g = g, b = b }
         local function ApplyColor()
             local r, g, b = ColorPickerFrame:GetColorRGB()
             UpdateColor(row, r, g, b)
@@ -902,6 +874,13 @@ local function CreatePhraseEditor(parent, topAnchor)
         EnsureRowVisible(targetIndex)
     end
 
+    -- Keep the player's choice while a command is incomplete during typing.
+    local function UpdateSendLabel(row, phrase)
+        local invalid = phrase.sendOnClick == true and not ECB:GetPhraseSendAction(phrase.text)
+        row._sendLabel:SetText(invalid and "Send on click  |cffff8080Fix text or turn off to export.|r"
+            or "Send on click")
+    end
+
     local function CreateRow(index)
         local row = CreateFrame("Frame", nil, child)
         row:SetHeight(ROW_HEIGHT)
@@ -960,6 +939,7 @@ local function CreatePhraseEditor(parent, topAnchor)
             local phrase = phraseIndex and ECB.workingCopy.phrases[phraseIndex]
             if type(phrase) ~= "table" then return end
 
+            if not CanAddPhrase() then return end
             local duplicateIndex = phraseIndex + 1
             table.insert(ECB.workingCopy.phrases, duplicateIndex, ECB:CopyTable(phrase))
             PersistPhraseChanges()
@@ -993,14 +973,15 @@ local function CreatePhraseEditor(parent, topAnchor)
         textLabel:SetPoint("TOPLEFT", row, "TOPLEFT", 5, -56)
         textLabel:SetText("Text")
         local textEdit = CreateDarkEditBox(row, 10)
+        textEdit:SetMaxBytes(C.MAX_PHRASE_FIELD_BYTES)
         textEdit:SetPoint("LEFT", textLabel, "LEFT", 50, 0)
         textEdit:SetPoint("RIGHT", row, "RIGHT", -5, 0)
         textEdit:SetScript("OnTextChanged", function(self, userInput)
             if updating or not userInput or not row._index then return end
             local phrase = ECB.workingCopy.phrases[row._index]
             if not phrase then return end
-            phrase.text = self:GetText()
-            PersistPhraseChanges()
+            PersistPhraseField(row._index, phrase, "text", self:GetText())
+            UpdateSendLabel(row, phrase)
         end)
         row._textEdit = textEdit
 
@@ -1008,14 +989,14 @@ local function CreatePhraseEditor(parent, topAnchor)
         tooltipLabel:SetPoint("TOPLEFT", row, "TOPLEFT", 5, -83)
         tooltipLabel:SetText("Tooltip")
         local tooltipEdit = CreateDarkEditBox(row, 10)
+        tooltipEdit:SetMaxBytes(C.MAX_PHRASE_FIELD_BYTES)
         tooltipEdit:SetPoint("LEFT", tooltipLabel, "LEFT", 50, 0)
         tooltipEdit:SetPoint("RIGHT", row, "RIGHT", -5, 0)
         tooltipEdit:SetScript("OnTextChanged", function(self, userInput)
             if updating or not userInput or not row._index then return end
             local phrase = ECB.workingCopy.phrases[row._index]
             if not phrase then return end
-            phrase.tooltip = self:GetText()
-            PersistPhraseChanges()
+            PersistPhraseField(row._index, phrase, "tooltip", self:GetText())
         end)
         row._tooltipEdit = tooltipEdit
 
@@ -1025,11 +1006,22 @@ local function CreatePhraseEditor(parent, topAnchor)
         local sendLabel = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         sendLabel:SetPoint("LEFT", sendCheck, "RIGHT", 2, 0)
         sendLabel:SetText("Send on click")
+        row._sendLabel = sendLabel
         sendCheck:SetHitRectInsets(0, -(sendLabel:GetStringWidth() + 4), 0, 0)
         sendCheck:SetScript("OnClick", function(self)
             local phrase = row._index and ECB.workingCopy.phrases[row._index]
             if not phrase then return end
-            phrase.sendOnClick = self:GetChecked() == true
+            local enabled = self:GetChecked() == true
+            if enabled then
+                local action, err = ECB:GetPhraseSendAction(phrase.text)
+                if not action then
+                    self:SetChecked(false)
+                    print("|cff00ff00Easy Chat Channel Buttons:|r " .. err)
+                    return
+                end
+            end
+            phrase.sendOnClick = enabled
+            UpdateSendLabel(row, phrase)
             PersistPhraseChanges()
         end)
         row._sendCheck = sendCheck
@@ -1059,7 +1051,7 @@ local function CreatePhraseEditor(parent, topAnchor)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -((i - 1) * ROW_STEP))
             row:SetPoint("TOPRIGHT", child, "TOPRIGHT", -4, -((i - 1) * ROW_STEP))
-            row._numberLabel:SetText("Phrase " .. i)
+            row._numberLabel:SetText((i > C.MAX_PHRASES and "Off bar " or "Phrase ") .. i)
             SetMoveButtonEnabled(row._moveUpButton, i > 1)
             SetMoveButtonEnabled(row._moveDownButton, i < #phrases)
             row._channelSelector:SetOption(
@@ -1067,12 +1059,9 @@ local function CreatePhraseEditor(parent, topAnchor)
             row._textEdit:SetText(type(phrase.text) == "string" and phrase.text or "")
             row._tooltipEdit:SetText(type(phrase.tooltip) == "string" and phrase.tooltip or "")
             row._sendCheck:SetChecked(phrase.sendOnClick == true)
-            local color = type(phrase.color) == "table"
-                and phrase.color or C.PHRASE_COLORS[1]
-            row._colorTex:SetColorTexture(
-                tonumber(color.r) or 0.20,
-                tonumber(color.g) or 0.65,
-                tonumber(color.b) or 1.00, 1)
+            UpdateSendLabel(row, phrase)
+            local r, g, b = C.GetPhraseColor(phrase)
+            row._colorTex:SetColorTexture(r, g, b, 1)
             row:Show()
         end
         child:SetHeight(math.max(30, #phrases * ROW_STEP))
@@ -1088,18 +1077,10 @@ local function CreatePhraseEditor(parent, topAnchor)
     return scroll, Refresh, function() channelMenu:Hide() end
 end
 
--------------------------------------------------------------------------------
--- Prepared phrase transfer dialog
--- A single reusable modal serves both export and import.  Export text is
--- selected automatically; import validates before showing a destructive
--- replacement confirmation.
--------------------------------------------------------------------------------
-local function CreatePhraseTransferDialog()
-    if ECB._phraseTransferDialog then return ECB._phraseTransferDialog end
-
-    local dialog = CreateFrame("Frame", "EasyChatChannelButtonsPhraseTransferDialog", UIParent)
-    dialog:SetSize(520, 340)
-    dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+local function CreateMovableDialog(name, width, height, offsetY)
+    local dialog = CreateFrame("Frame", name, UIParent)
+    dialog:SetSize(width, height)
+    dialog:SetPoint("CENTER", UIParent, "CENTER", 0, offsetY)
     dialog:SetFrameStrata("DIALOG")
     dialog:SetFrameLevel(200)
     dialog:SetClampedToScreen(true)
@@ -1110,6 +1091,19 @@ local function CreatePhraseTransferDialog()
     dialog:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
     dialog:Hide()
     RegisterEscapeWindow(dialog)
+    return dialog
+end
+
+-------------------------------------------------------------------------------
+-- Prepared phrase transfer dialog
+-- A single reusable modal serves both export and import.  Export text is
+-- selected automatically; import validates before showing a destructive
+-- replacement confirmation.
+-------------------------------------------------------------------------------
+local function CreatePhraseTransferDialog()
+    if ECB._phraseTransferDialog then return ECB._phraseTransferDialog end
+
+    local dialog = CreateMovableDialog("EasyChatChannelButtonsPhraseTransferDialog", 520, 340, 40)
 
     local border = dialog:CreateTexture(nil, "BACKGROUND")
     border:SetAllPoints()
@@ -1208,27 +1202,75 @@ local function CreatePhraseTransferDialog()
     importButton:SetPoint("RIGHT", closeButton, "LEFT", -8, 0)
     dialog._importButton = importButton
 
+    local nextBatch = CreateDarkButton(dialog, 100, 24, "Next group")
+    nextBatch:SetPoint("RIGHT", closeButton, "LEFT", -8, 0)
+    nextBatch:Hide()
+    dialog._nextBatch = nextBatch
+
     dialog:SetScript("OnHide", function()
         edit:ClearFocus()
         status:SetText("")
+        dialog._review = nil
+        nextBatch:SetScript("OnClick", nil)
+        nextBatch:Hide()
     end)
 
+    local function ShowImportInput(text)
+        dialog._review = nil
+        dialog._instruction:SetText("Paste an Easy Chat Channel Buttons phrase export, then click Import.")
+        importButton._label:SetText("Import")
+        edit:SetText(text)
+        editScroll:SetVerticalScroll(0)
+    end
+    dialog._showImportInput = ShowImportInput
+
     importButton:SetScript("OnClick", function()
-        local transfer, err = ECB:DeserializePhrases(edit:GetText())
-        if not transfer then
-            status:SetText("|cffff5050" .. (err or "Invalid phrase export.") .. "|r")
-            return
+        local review = dialog._review
+        local transfer
+        if review then
+            if edit:GetText() ~= review.text then
+                ShowImportInput(review.source)
+                status:SetText("Preview changed. Review the original import again.")
+                return
+            end
+            transfer = review.transfer
+        else
+            local source = edit:GetText()
+            local err
+            transfer, err = ECB:DeserializePhrases(source)
+            if not transfer then
+                status:SetText("|cffff5050" .. (err or "Invalid phrase export.") .. "|r")
+                return
+            end
+            local lines = {}
+            for i, phrase in ipairs(transfer.phrases) do
+                if phrase.sendOnClick then
+                    local action = ECB:GetPhraseSendAction(phrase.text)
+                    local literal = phrase.text:gsub("|", "||")
+                    lines[#lines + 1] = string.format("%d. %s (%s)\n%s",
+                        i, action, phrase.preferredChannel, literal)
+                end
+            end
+            if #lines > 0 then
+                local text = table.concat(lines, "\n\n")
+                dialog._review = { source = source, transfer = transfer, text = text }
+                dialog._instruction:SetText("Review these Send on click actions. Only import commands you trust.")
+                importButton._label:SetText("Continue")
+                status:SetText("Slash commands can choose their own destination.")
+                edit:ClearFocus()
+                edit:SetText(text)
+                edit:SetCursorPosition(0)
+                editScroll:SetVerticalScroll(0)
+                return
+            end
         end
 
         status:SetText("")
         local behaviorNotice = transfer.version >= 2
             and "\n\nThis will also replace the When Chat Has Text setting." or ""
-        for _, phrase in ipairs(transfer.phrases) do
-            if phrase.sendOnClick then
-                behaviorNotice = behaviorNotice
-                    .. "\n\nSome phrases have Send on click enabled."
-                break
-            end
+        if review then
+            behaviorNotice = behaviorNotice
+                .. "\n\nSome phrases have Send on click enabled."
         end
         local popup = StaticPopup_Show(
             "ECB_CONFIRM_PHRASE_IMPORT", tostring(#transfer.phrases),
@@ -1240,6 +1282,7 @@ local function CreatePhraseTransferDialog()
             -- Keep the confirmation above this high-level modal on every UI
             -- scale.  Cancelling the popup restores the import window.
             dialog:Hide()
+            if review then ShowImportInput(review.source) end
         else
             status:SetText("|cffff5050Unable to open the confirmation dialog.|r")
         end
@@ -1295,31 +1338,46 @@ StaticPopupDialogs["ECB_CONFIRM_PHRASE_IMPORT"] = {
 }
 
 function ECB:ShowPhraseExportDialog()
-    local dialog = CreatePhraseTransferDialog()
     local phrases = type(self.workingCopy.phrases) == "table"
         and self.workingCopy.phrases or self.db.phrases
-    dialog._title:SetText("Export Prepared Phrases")
-    dialog._instruction:SetText("Press Ctrl+C to copy the selected export text.")
-    dialog._status:SetText("")
+    local behavior = self.workingCopy.phraseDraftBehavior or self.db.phraseDraftBehavior
+    local dialog = CreatePhraseTransferDialog()
+    dialog._review = nil
     dialog._importButton:Hide()
-    dialog._edit:SetText(self:SerializePhrases(
-        phrases, self.workingCopy.phraseDraftBehavior
-            or self.db.phraseDraftBehavior))
-    dialog._editScroll:SetVerticalScroll(0)
+    local groups = math.max(1, math.ceil(#phrases / C.MAX_PHRASES))
+    local group = 0
+    local function ShowNextGroup()
+        group = group % groups + 1
+        local batch = {}
+        for i = (group - 1) * C.MAX_PHRASES + 1, math.min(group * C.MAX_PHRASES, #phrases) do
+            batch[#batch + 1] = phrases[i]
+        end
+        local data, err = self:SerializePhrases(batch, behavior)
+        local suffix = groups > 1 and (" (" .. group .. "/" .. groups .. ")") or ""
+        dialog._title:SetText("Export Prepared Phrases" .. suffix)
+        dialog._instruction:SetText(groups > 1
+            and "Copy each group separately. Importing one group replaces your list."
+            or "Press Ctrl+C to copy the selected export text.")
+        dialog._status:SetText(err or "")
+        dialog._edit:SetText(data or "")
+        dialog._editScroll:SetVerticalScroll(0)
+        dialog._edit:SetFocus()
+        dialog._edit:HighlightText()
+    end
+    dialog._nextBatch:SetShown(groups > 1)
+    dialog._nextBatch:SetScript("OnClick", ShowNextGroup)
     dialog:Show()
     dialog:Raise()
-    dialog._edit:SetFocus()
-    dialog._edit:HighlightText()
+    ShowNextGroup()
 end
 
 function ECB:ShowPhraseImportDialog()
     local dialog = CreatePhraseTransferDialog()
+    dialog._nextBatch:Hide()
     dialog._title:SetText("Import Prepared Phrases")
-    dialog._instruction:SetText("Paste an Easy Chat Channel Buttons phrase export, then click Import.")
     dialog._status:SetText("")
     dialog._importButton:Show()
-    dialog._edit:SetText("")
-    dialog._editScroll:SetVerticalScroll(0)
+    dialog._showImportInput("")
     dialog:Show()
     dialog:Raise()
     dialog._edit:SetFocus()
@@ -1331,19 +1389,7 @@ end
 local function CreateCustomChannelManager()
     if ECB._customChannelManager then return ECB._customChannelManager end
 
-    local manager = CreateFrame("Frame", "EasyChatChannelButtonsCustomChannelManager", UIParent)
-    manager:SetSize(640, 520)
-    manager:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
-    manager:SetFrameStrata("DIALOG")
-    manager:SetFrameLevel(200)
-    manager:SetClampedToScreen(true)
-    manager:SetMovable(true)
-    manager:EnableMouse(true)
-    manager:RegisterForDrag("LeftButton")
-    manager:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    manager:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-    manager:Hide()
-    RegisterEscapeWindow(manager)
+    local manager = CreateMovableDialog("EasyChatChannelButtonsCustomChannelManager", 640, 520, 20)
 
     local border = manager:CreateTexture(nil, "BACKGROUND")
     border:SetAllPoints()
@@ -1416,19 +1462,24 @@ local function CreateCustomChannelManager()
     availableEmpty:SetPoint("RIGHT", availableChild, "RIGHT", -8, 0)
     availableEmpty:SetJustifyH("LEFT")
 
-    local function CreateFavoriteRow(index)
-        local row = CreateFrame("Frame", nil, favoritesChild)
-        row:SetSize(258, 38)
+    local function CreateChannelRow(parent, index, height)
+        local row = CreateFrame("Frame", nil, parent)
+        row:SetSize(258, height)
         local bg = row:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(0.10, 0.10, 0.12, index % 2 == 0 and 0.55 or 0.35)
 
         local name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        name:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -5)
-        name:SetPoint("RIGHT", row, "RIGHT", -70, 0)
         name:SetJustifyH("LEFT")
         name:SetWordWrap(false)
         row._name = name
+        return row
+    end
+
+    local function CreateFavoriteRow(index)
+        local row = CreateChannelRow(favoritesChild, index, 38)
+        row._name:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -5)
+        row._name:SetPoint("RIGHT", row, "RIGHT", -70, 0)
 
         local rowStatus = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         rowStatus:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 5)
@@ -1449,43 +1500,41 @@ local function CreateCustomChannelManager()
         return row
     end
 
-    local function CreateAvailableRow(index)
-        local row = CreateFrame("Frame", nil, availableChild)
-        row:SetSize(258, 34)
-        local bg = row:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.10, 0.10, 0.12, index % 2 == 0 and 0.55 or 0.35)
-
-        local name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        name:SetPoint("LEFT", row, "LEFT", 6, 0)
-        name:SetPoint("RIGHT", row, "RIGHT", -58, 0)
-        name:SetJustifyH("LEFT")
-        name:SetWordWrap(false)
-        row._name = name
-
-        local add = CreateDarkButton(row, 48, 20, "Add")
-        add:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-        add:SetScript("OnClick", function()
-            local channel = row._channel
-            if not channel then return end
-            local favorite = ECB:BuildCustomChannelFavorite(channel)
-            local favorites = ECB:CopyTable(ECB.workingCopy.customChannels or {})
-            favorites[#favorites + 1] = favorite
-            ECB:SetCustomChannelFavorites(favorites)
-            status:SetText("|cff55dd77Channel added.|r")
-        end)
-        availableRows[index] = row
-        return row
-    end
-
     local function HasFavorite(favorites, candidate)
         local candidateIdentity = ECB:GetCustomChannelIdentity(candidate)
         local candidateName = string.lower(strtrim(candidate.name or ""))
         for _, favorite in ipairs(favorites) do
             if ECB:GetCustomChannelIdentity(favorite) == candidateIdentity then return true end
-            if string.lower(strtrim(favorite.name or "")) == candidateName then return true end
+            if not favorite.zoneChannelID and
+                string.lower(strtrim(favorite.name or "")) == candidateName then return true end
         end
         return false
+    end
+
+    local function AddFavorite(channel)
+        local favorite = ECB:BuildCustomChannelFavorite(channel)
+        if not favorite then return false end
+        local favorites = ECB:NormalizeCustomChannelFavorites(ECB.workingCopy.customChannels)
+        if HasFavorite(favorites, favorite) then
+            status:SetText("|cffffcc00That channel is already a favorite.|r")
+            return false
+        end
+        favorites[#favorites + 1] = favorite
+        ECB:SetCustomChannelFavorites(favorites)
+        status:SetText("|cff55dd77Channel added.|r")
+        return true
+    end
+
+    local function CreateAvailableRow(index)
+        local row = CreateChannelRow(availableChild, index, 34)
+        row._name:SetPoint("LEFT", row, "LEFT", 6, 0)
+        row._name:SetPoint("RIGHT", row, "RIGHT", -58, 0)
+
+        local add = CreateDarkButton(row, 48, 20, "Add")
+        add:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+        add:SetScript("OnClick", function() AddFavorite(row._channel) end)
+        availableRows[index] = row
+        return row
     end
 
     local function Refresh()
@@ -1554,18 +1603,10 @@ local function CreateCustomChannelManager()
             return
         end
 
-        local favorite = channel and ECB:BuildCustomChannelFavorite(channel) or { name = raw }
-        local favorites = ECB:NormalizeCustomChannelFavorites(ECB.workingCopy.customChannels)
-        if HasFavorite(favorites, favorite) then
-            status:SetText("|cffffcc00That channel is already a favorite.|r")
-            return
+        if AddFavorite(channel or { name = raw }) then
+            input:SetText("")
+            input:ClearFocus()
         end
-
-        favorites[#favorites + 1] = favorite
-        ECB:SetCustomChannelFavorites(favorites)
-        input:SetText("")
-        input:ClearFocus()
-        status:SetText("|cff55dd77Channel added.|r")
     end)
     input:SetScript("OnEnterPressed", function()
         addManualButton:Click()
@@ -1607,79 +1648,31 @@ function ECB:ShowCustomChannelManager()
     manager:Raise()
 end
 
--------------------------------------------------------------------------------
--- OnValueChanged handlers (module-private)
--- Fired by user slider gestures AND by programmatic SetValue calls.
---
--- The value-readout label is always updated (it only reflects the thumb
--- position, not any data model state).
---
--- ECB.workingCopy and ECB:ApplySettings are only reached when the user is
--- actually dragging the slider ('updating' is false).  Programmatic SetValue
--- callers set the guard to avoid spurious intermediate layout passes.
---
--- ECB_DB is also written here so that settings persist even when the new
--- Settings API (Settings.RegisterCanvasLayoutCategory) does not call panel.okay.
--------------------------------------------------------------------------------
-local function OnSizeChanged(self, rawVal)
-    local val = floor(rawVal + 0.5)
-    self._valueLabel:SetText(tostring(val))  -- always keep readout in sync
+-- Keep live controls and saved values in sync even when Settings closes
+-- without calling panel.okay. Programmatic slider updates only set the label.
+local function SaveControlValue(control, value)
     if updating then return end
-    ECB.workingCopy.bubbleSize = val
-    ECB_DB.bubbleSize = val
+    local key = control._settingKey
+    ECB.workingCopy[key] = value
+    ECB_DB[key] = value
     ECB:ApplySettings(ECB.workingCopy)
 end
 
-local function OnSpacingChanged(self, rawVal)
-    local val = floor(rawVal + 0.5)
-    self._valueLabel:SetText(tostring(val))  -- always keep readout in sync
-    if updating then return end
-    ECB.workingCopy.bubbleSpacing = val
-    ECB_DB.bubbleSpacing = val
-    ECB:ApplySettings(ECB.workingCopy)
+local function OnSliderChanged(self, rawValue)
+    local value = floor(rawValue + 0.5)
+    self._valueLabel:SetText(tostring(value))
+    SaveControlValue(self, value)
 end
 
-local function OnGroupSpacingChanged(self, rawVal)
-    local val = floor(rawVal + 0.5)
-    self._valueLabel:SetText(tostring(val))
-    if updating then return end
-    ECB.workingCopy.phraseGroupSpacing = val
-    ECB_DB.phraseGroupSpacing = val
-    ECB:ApplySettings(ECB.workingCopy)
+local function OnCheckChanged(self)
+    SaveControlValue(self, self:GetChecked() and true or false)
 end
 
--------------------------------------------------------------------------------
--- ApplyDefaults (module-private)
--- Resets ECB.workingCopy to the addon defaults and shows a live preview.
--- ECB_DB is NOT written; the change is not committed until the user presses OK.
--- Slider thumbs and readout labels are synced under the 'updating' guard so
--- the per-slider OnValueChanged handlers don't each trigger a layout pass.
--- A single ECB:ApplySettings call at the end applies all values at once.
--------------------------------------------------------------------------------
-local function ApplyDefaults(sizeSlider, spacingSlider, groupGapSlider, verticalCheck,
-                             floatButtonsCheck, showLabelsCheck, comfortableTargetsCheck,
-                             channelCheckboxes, groupOrderSelector,
-                             draftBehaviorSelector, refreshPhrases)
-    local d = ECB:GetDefaults()   -- fresh CopyTable of ECB.defaults
-    ECB.workingCopy = d
-    updating = true
-    sizeSlider:SetValue(d.bubbleSize)       -- updates thumb + label; skips pipeline
-    spacingSlider:SetValue(d.bubbleSpacing) -- updates thumb + label; skips pipeline
-    groupGapSlider:SetValue(d.phraseGroupSpacing)
-    verticalCheck:SetChecked(d.vertical)    -- syncs checkbox; skips pipeline
-    floatButtonsCheck:SetChecked(d.floatButtons)
-    showLabelsCheck:SetChecked(d.showButtonLabels)
-    comfortableTargetsCheck:SetChecked(d.comfortableClickTargets)
-    for _, cb in pairs(channelCheckboxes) do
-        cb:SetChecked(true)                 -- default: every built-in button visible
+-- Copy only settings keys. Preserve position, migration flags and minimap data.
+local function SaveSettings(settings)
+    for key, value in pairs(settings) do
+        ECB_DB[key] = type(value) == "table" and ECB:CopyTable(value) or value
     end
-    groupOrderSelector:SetGroupOrder(d.groupOrder, d.phrasePosition)
-    draftBehaviorSelector:SetOption(
-        ECB:GetPhraseDraftBehaviorOption(d.phraseDraftBehavior))
-    updating = false
-    refreshPhrases()
-    ECB:ApplySettings(ECB.workingCopy)      -- single layout pass with all values
-    ECB:RefreshCustomChannelManager()
 end
 
 -------------------------------------------------------------------------------
@@ -1688,9 +1681,7 @@ end
 -- settings visually.  Called on OK / panel.okay.
 -------------------------------------------------------------------------------
 local function CommitWorkingCopy()
-    for k, v in pairs(ECB.workingCopy) do
-        ECB_DB[k] = type(v) == "table" and ECB:CopyTable(v) or v
-    end
+    SaveSettings(ECB.workingCopy)
     ECB.db = ECB:CopyTable(ECB.workingCopy)
     -- Re-apply from the now-committed ECB.db so the visual state is always in
     -- sync with persisted values, even if live preview was never triggered.
@@ -1707,13 +1698,7 @@ local function CancelEditing()
     ECB:ApplySettings(ECB.savedBeforeEdit)
     -- Restore ECB_DB to the pre-open snapshot so that any changes written
     -- by the auto-save handlers above are rolled back on Cancel.
-    for k, v in pairs(ECB.savedBeforeEdit) do
-        if type(v) == "table" then
-            ECB_DB[k] = ECB:CopyTable(v)
-        else
-            ECB_DB[k] = v
-        end
-    end
+    SaveSettings(ECB.savedBeforeEdit)
     ECB:RefreshCustomChannelManager()
 end
 
@@ -1729,6 +1714,9 @@ function ECB:CreateBlizzardConfig()
     if self._blizzPanel then return self._blizzPanel end
 
     local panel = CreateFrame("Frame")
+    -- The canvas starts visible before Settings attaches it. Let Settings
+    -- trigger the first OnShow when the player opens the category.
+    panel:Hide()
     panel.name  = C.ADDON_DISPLAY
 
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -1750,9 +1738,12 @@ function ECB:CreateBlizzardConfig()
     local groupGapSlider = CreateLabeledSlider(
         panel, C.SLIDER.phraseGroupSpacing, spacingSlider, -20, 220)
 
-    sizeSlider:SetScript("OnValueChanged",    OnSizeChanged)
-    spacingSlider:SetScript("OnValueChanged", OnSpacingChanged)
-    groupGapSlider:SetScript("OnValueChanged", OnGroupSpacingChanged)
+    sizeSlider._settingKey = "bubbleSize"
+    spacingSlider._settingKey = "bubbleSpacing"
+    groupGapSlider._settingKey = "phraseGroupSpacing"
+    sizeSlider:SetScript("OnValueChanged", OnSliderChanged)
+    spacingSlider:SetScript("OnValueChanged", OnSliderChanged)
+    groupGapSlider:SetScript("OnValueChanged", OnSliderChanged)
 
     local groupOrderSelector
     groupOrderSelector = CreateGroupOrderSelector(panel, groupGapSlider, -18, function(value)
@@ -1769,24 +1760,14 @@ function ECB:CreateBlizzardConfig()
     end)
 
     local verticalCheck = CreateLabeledCheckbox(panel, "Vertical layout", groupOrderSelector, -8)
-    verticalCheck:SetScript("OnClick", function(self)
-        if updating then return end
-        local checked = self:GetChecked()
-        ECB.workingCopy.vertical = checked
-        ECB_DB.vertical = checked
-        ECB:ApplySettings(ECB.workingCopy)
-    end)
+    verticalCheck._settingKey = "vertical"
+    verticalCheck:SetScript("OnClick", OnCheckChanged)
 
     local floatButtonsCheck = CreateLabeledCheckbox(panel, "Float button", verticalCheck, 0)
     floatButtonsCheck:ClearAllPoints()
     floatButtonsCheck:SetPoint("LEFT", verticalCheck, "LEFT", 140, 0)
-    floatButtonsCheck:SetScript("OnClick", function(self)
-        if updating then return end
-        local checked = self:GetChecked() and true or false
-        ECB.workingCopy.floatButtons = checked
-        ECB_DB.floatButtons = checked
-        ECB:ApplySettings(ECB.workingCopy)
-    end)
+    floatButtonsCheck._settingKey = "floatButtons"
+    floatButtonsCheck:SetScript("OnClick", OnCheckChanged)
 
     local accessibilityHeader = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     accessibilityHeader:SetPoint("TOPLEFT", verticalCheck, "BOTTOMLEFT", 0, -6)
@@ -1794,23 +1775,13 @@ function ECB:CreateBlizzardConfig()
 
     local showLabelsCheck = CreateLabeledCheckbox(
         panel, "Show button labels", accessibilityHeader, -1)
-    showLabelsCheck:SetScript("OnClick", function(self)
-        if updating then return end
-        local checked = self:GetChecked() and true or false
-        ECB.workingCopy.showButtonLabels = checked
-        ECB_DB.showButtonLabels = checked
-        ECB:ApplySettings(ECB.workingCopy)
-    end)
+    showLabelsCheck._settingKey = "showButtonLabels"
+    showLabelsCheck:SetScript("OnClick", OnCheckChanged)
 
     local comfortableTargetsCheck = CreateLabeledCheckbox(
         panel, "Comfortable click targets", showLabelsCheck, 0)
-    comfortableTargetsCheck:SetScript("OnClick", function(self)
-        if updating then return end
-        local checked = self:GetChecked() and true or false
-        ECB.workingCopy.comfortableClickTargets = checked
-        ECB_DB.comfortableClickTargets = checked
-        ECB:ApplySettings(ECB.workingCopy)
-    end)
+    comfortableTargetsCheck._settingKey = "comfortableClickTargets"
+    comfortableTargetsCheck:SetScript("OnClick", OnCheckChanged)
 
     -- Prepared phrases are edited in a dedicated scrollable column so the
     -- existing channel controls remain compact and easy to scan.
@@ -1873,6 +1844,7 @@ function ECB:CreateBlizzardConfig()
         if type(ECB.workingCopy.phrases) ~= "table" then
             ECB.workingCopy.phrases = {}
         end
+        if not CanAddPhrase() then return end
         local nextIndex = #ECB.workingCopy.phrases + 1
         local preset = C.PHRASE_COLORS[((nextIndex - 1) % #C.PHRASE_COLORS) + 1]
         table.insert(ECB.workingCopy.phrases, {
@@ -1924,13 +1896,46 @@ function ECB:CreateBlizzardConfig()
 
     local builtInBottomAnchor = columnAnchors[1]
 
+    local function SyncControls()
+        local settings = ECB.workingCopy
+        updating = true
+        sizeSlider:SetValue(settings.bubbleSize)
+        spacingSlider:SetValue(settings.bubbleSpacing)
+        groupGapSlider:SetValue(settings.phraseGroupSpacing)
+        verticalCheck:SetChecked(settings.vertical)
+        floatButtonsCheck:SetChecked(settings.floatButtons == true)
+        showLabelsCheck:SetChecked(settings.showButtonLabels == true)
+        comfortableTargetsCheck:SetChecked(
+            settings.comfortableClickTargets == true)
+        local hidden = settings.hiddenChannels or {}
+        for key, cb in pairs(channelCheckboxes) do
+            cb:SetChecked(not hidden[key])
+        end
+        groupOrderSelector:SetGroupOrder(
+            settings.groupOrder, settings.phrasePosition)
+        draftBehaviorSelector:SetOption(
+            ECB:GetPhraseDraftBehaviorOption(
+                settings.phraseDraftBehavior))
+        updating = false
+        refreshPhrases()
+    end
+
+    local function ApplyDefaults()
+        -- Keep player-created lists and the minimap visibility toggle.
+        local defaults = ECB:GetDefaults()
+        defaults.phrases = ECB.workingCopy.phrases
+        defaults.customChannels = ECB.workingCopy.customChannels
+        defaults.barHidden = ECB.db.barHidden
+        ECB.workingCopy = defaults
+        SaveSettings(defaults)
+        SyncControls()
+        ECB:ApplySettings(defaults)
+        ECB:RefreshCustomChannelManager()
+    end
+
     local defaultsBtn = CreateDarkButton(panel, 90, 22, "Defaults")
     defaultsBtn:SetPoint("TOPLEFT", builtInBottomAnchor, "BOTTOMLEFT", 0, -6)
-    defaultsBtn:SetScript("OnClick", function()
-        ApplyDefaults(sizeSlider, spacingSlider, groupGapSlider, verticalCheck,
-            floatButtonsCheck, showLabelsCheck, comfortableTargetsCheck, channelCheckboxes,
-            groupOrderSelector, draftBehaviorSelector, refreshPhrases)
-    end)
+    defaultsBtn:SetScript("OnClick", ApplyDefaults)
 
     local lockBtn = CreateDarkButton(panel, 90, 22, "")
     lockBtn:SetPoint("LEFT", defaultsBtn, "RIGHT", 8, 0)
@@ -1996,26 +2001,7 @@ function ECB:CreateBlizzardConfig()
     panel:SetScript("OnShow", function()
         ECB.savedBeforeEdit = ECB:CopyTable(ECB.db)
         ECB.workingCopy     = ECB:CopyTable(ECB.db)
-        updating = true
-        sizeSlider:SetValue(ECB.workingCopy.bubbleSize)
-        spacingSlider:SetValue(ECB.workingCopy.bubbleSpacing)
-        groupGapSlider:SetValue(ECB.workingCopy.phraseGroupSpacing)
-        verticalCheck:SetChecked(ECB.workingCopy.vertical)
-        floatButtonsCheck:SetChecked(ECB.workingCopy.floatButtons == true)
-        showLabelsCheck:SetChecked(ECB.workingCopy.showButtonLabels == true)
-        comfortableTargetsCheck:SetChecked(
-            ECB.workingCopy.comfortableClickTargets == true)
-        local hidden = ECB.workingCopy.hiddenChannels or {}
-        for key, cb in pairs(channelCheckboxes) do
-            cb:SetChecked(not hidden[key])
-        end
-        groupOrderSelector:SetGroupOrder(
-            ECB.workingCopy.groupOrder, ECB.workingCopy.phrasePosition)
-        draftBehaviorSelector:SetOption(
-            ECB:GetPhraseDraftBehaviorOption(
-                ECB.workingCopy.phraseDraftBehavior))
-        updating = false
-        refreshPhrases()
+        SyncControls()
         ECB:RefreshCustomChannelManager()
         RefreshLockButton()
     end)
@@ -2030,11 +2016,7 @@ function ECB:CreateBlizzardConfig()
     -- Blizzard panel lifecycle callbacks (called by the game, not by us).
     panel.okay    = CommitWorkingCopy
     panel.cancel  = CancelEditing
-    panel.default = function()
-        ApplyDefaults(sizeSlider, spacingSlider, groupGapSlider, verticalCheck,
-            floatButtonsCheck, showLabelsCheck, comfortableTargetsCheck, channelCheckboxes,
-            groupOrderSelector, draftBehaviorSelector, refreshPhrases)
-    end
+    panel.default = ApplyDefaults
 
     -- Register with the Retail / Midnight Settings API; fall back for older clients.
     if Settings and Settings.RegisterCanvasLayoutCategory then
@@ -2070,57 +2052,13 @@ end
 
 -------------------------------------------------------------------------------
 -- ECB:OpenConfig
--- Entry point called by the /ecb and /ecb config slash commands.
---
--- 1. Snapshots ECB.db into both ECB.savedBeforeEdit and ECB.workingCopy so
---    Cancel can always restore the exact pre-open state.
--- 2. Syncs slider positions to the current workingCopy values.
--- 3. Shows the appropriate UI.
+-- OnShow owns the edit snapshot and control initialization. Reopening an
+-- already visible panel must preserve the original values for Cancel.
 -------------------------------------------------------------------------------
 function ECB:OpenConfig()
     if not self.mainFrame then return end
-
-    -- Snapshot current settings so Cancel can restore them exactly.
-    self.savedBeforeEdit = self:CopyTable(self.db)
-    self.workingCopy     = self:CopyTable(self.db)
-
     local ui = self:CreateConfigUI()
-
-    -- Sync slider thumbs and readout labels to the freshly seeded workingCopy.
-    -- The guard prevents OnValueChanged from treating this as a user gesture.
-    updating = true
-    if ui._sizeSlider    then ui._sizeSlider:SetValue(self.workingCopy.bubbleSize)       end
-    if ui._spacingSlider then ui._spacingSlider:SetValue(self.workingCopy.bubbleSpacing) end
-    local groupGapSlider = ui._groupGapSlider or ui._phraseGapSlider
-    if groupGapSlider then groupGapSlider:SetValue(self.workingCopy.phraseGroupSpacing) end
-    if ui._verticalCheck then ui._verticalCheck:SetChecked(self.workingCopy.vertical)    end
-    if ui._floatButtonsCheck then
-        ui._floatButtonsCheck:SetChecked(self.workingCopy.floatButtons == true)
-    end
-    if ui._showLabelsCheck then
-        ui._showLabelsCheck:SetChecked(self.workingCopy.showButtonLabels == true)
-    end
-    if ui._comfortableTargetsCheck then
-        ui._comfortableTargetsCheck:SetChecked(
-            self.workingCopy.comfortableClickTargets == true)
-    end
-    if ui._channelCheckboxes then
-        local hidden = self.workingCopy.hiddenChannels or {}
-        for key, cb in pairs(ui._channelCheckboxes) do
-            cb:SetChecked(not hidden[key])
-        end
-    end
-    if ui._groupOrderSelector then
-        ui._groupOrderSelector:SetGroupOrder(
-            self.workingCopy.groupOrder, self.workingCopy.phrasePosition)
-    end
-    if ui._phraseDraftBehaviorSelector then
-        ui._phraseDraftBehaviorSelector:SetOption(
-            self:GetPhraseDraftBehaviorOption(
-                self.workingCopy.phraseDraftBehavior))
-    end
-    updating = false
-    if ui._refreshPhrases then ui._refreshPhrases() end
+    if ui:IsVisible() then return end
 
     -- Open Blizzard Interface Options to this addon's panel.
     -- Settings.OpenToCategory expects the numeric ID, not the category object.

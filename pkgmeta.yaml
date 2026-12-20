@@ -19,6 +19,7 @@ manual-changelog:
   markup-type: markdown
 
 ignore:
+  - pkgmeta.yaml
   - README.md
   - .github
   - assets/curseforge-icon-v2.png
@@ -29,3 +30,10 @@ ignore:
   - .agents
   - .codex
   - EasyChatChannelButtons/libs/LibStub/tests
+  - EasyChatChannelButtons/libs/LibStub/LibStub.toc
+  - EasyChatChannelButtons/libs/LibDataBroker-1.1/README.textile
+  - EasyChatChannelButtons/libs/LibDBIcon-1.0/LibStub
+  - EasyChatChannelButtons/libs/LibDBIcon-1.0/LibDataBroker-1.1
+  - EasyChatChannelButtons/libs/LibDBIcon-1.0/LibDBIcon-1.0.toc
+  - EasyChatChannelButtons/libs/LibDBIcon-1.0/embeds.xml
+  - EasyChatChannelButtons/libs/LibDBIcon-1.0/LibDBIcon-1.0/lib.xml

@@ -55,6 +55,8 @@ On the first launch with this feature, the addon adds all currently available nu
 
 ## Prepared Phrases
 
+You can have up to **25 Prepared Phrases**. Older lists keep all entries in settings. Move a phrase into the first 25 slots to put it on the bar. For longer lists, use **Next group** to copy each group separately. Importing a group replaces the entire saved list, including entries outside the first 25.
+
 Open the addon settings with `/ecb`, then use **Add Phrase** in the **Prepared Phrases** section. Each phrase has editable text, its own hover tooltip, an individual color, and a **Channel** dropdown. **Current** keeps the active chat type; Say, Yell, Emote, Guild, Officer, Party, Raid, Instance Chat, and Battleground switch the chat before inserting the phrase. In insertion mode, an unavailable preferred channel falls back to **Current**.
 
 **Send on click** is off by default. Enable it for a phrase to send that phrase immediately or run a slash command such as `/readycheck` out of combat. If the selected channel is unavailable, the phrase is neither sent nor inserted and any slash command is blocked. An allowed slash command still determines its own destination. Your existing chat draft stays untouched.

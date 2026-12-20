@@ -204,6 +204,12 @@ function ECB:InitializeDatabase()
 
     ECB_DB = ECB_DB or {}
 
+    -- Profiles that predate the initial discovery flag may already have favorites.
+    if ECB_DB.customChannelsInitialized ~= true and type(ECB_DB.customChannels) == "table"
+        and next(ECB_DB.customChannels) ~= nil then
+        ECB_DB.customChannelsInitialized = true
+    end
+
     -- Migrate the former two-state phrase placement before generic defaults
     -- can backfill groupOrder.  Valid new values always win, making this
     -- migration safe and idempotent across reloads.
@@ -257,38 +263,30 @@ local function OnLogin()
             -- Pre-allocate the OnShow timer closure once per editBox so each
             -- open event reuses the same function object instead of creating
             -- a new closure and putting pressure on the GC.
-            local function onShowDeferred()
+            local function SyncVisibleChat()
                 if not ECB.mainFrame or not editBox:IsVisible() then return end
-                ECB.activeChatType = editBox:GetAttribute("chatType")
-                ECB.activeChannelTarget = ECB.activeChatType == "CHANNEL"
-                    and ECB:GetEditBoxChannelTarget(editBox) or nil
+                ECB:ReadActiveChat(editBox)
                 ECB:UpdateActiveIndicator()
             end
 
             editBox:HookScript("OnAttributeChanged", function(_, name, value)
                 local attr = tostring(name):lower()
                 if attr ~= "chattype" and attr ~= "channeltarget" then return end
-                if not ECB.mainFrame or not editBox:IsVisible() then return end
-                ECB.activeChatType = editBox:GetAttribute("chatType")
-                ECB.activeChannelTarget = ECB.activeChatType == "CHANNEL"
-                    and ECB:GetEditBoxChannelTarget(editBox) or nil
-                ECB:UpdateActiveIndicator()
+                SyncVisibleChat()
             end)
             -- OnShow with a one-frame defer so Blizzard finishes setting
             -- chatType before we read it (avoids the stale-previous-channel bug).
             editBox:HookScript("OnShow", function()
                 if C_Timer and C_Timer.After then
-                    C_Timer.After(0, onShowDeferred)
+                    C_Timer.After(0, SyncVisibleChat)
                 else
-                    -- Fallback: call immediately if C_Timer is not available
-                    onShowDeferred()
+                    SyncVisibleChat()
                 end
             end)
             -- OnHide clears the indicator when the box closes.
             editBox:HookScript("OnHide", function()
                 if not ECB.mainFrame then return end
-                ECB.activeChatType = nil
-                ECB.activeChannelTarget = nil
+                ECB:ReadActiveChat(nil)
                 ECB:UpdateActiveIndicator()
             end)
         end
@@ -321,47 +319,23 @@ local function OnLogin()
     -- Initial active-channel sync: if an edit box is already visible at login
     -- (e.g. the UI loaded mid-session), neither OnShow nor ChatEdit_UpdateHeader
     -- will fire, so we check the current state once after everything is ready.
-    if C_Timer and C_Timer.After then
-        C_Timer.After(0, function()
-            if not ECB.mainFrame then return end
-            for i = 1, maxChatWindows do
-                local editBox = _G["ChatFrame" .. i .. "EditBox"]
-                if editBox and editBox:IsVisible() then
-                    ECB.activeChatType = editBox:GetAttribute("chatType")
-                    ECB.activeChannelTarget = ECB.activeChatType == "CHANNEL"
-                        and ECB:GetEditBoxChannelTarget(editBox) or nil
-                    ECB:UpdateActiveIndicator()
-                    return
-                end
-            end
-            -- No edit box open — ensure all rings/dimming are cleared.
-            ECB.activeChatType = nil
-            ECB.activeChannelTarget = nil
-            ECB:UpdateActiveIndicator()
-        end)
-    else
-        -- Fallback: execute immediately if C_Timer is unavailable
-        if not ECB.mainFrame then
-            -- nothing to do
-        else
-            local found = false
-            for i = 1, maxChatWindows do
-                local editBox = _G["ChatFrame" .. i .. "EditBox"]
-                if editBox and editBox:IsVisible() then
-                    ECB.activeChatType = editBox:GetAttribute("chatType")
-                    ECB.activeChannelTarget = ECB.activeChatType == "CHANNEL"
-                        and ECB:GetEditBoxChannelTarget(editBox) or nil
-                    ECB:UpdateActiveIndicator()
-                    found = true
-                    break
-                end
-            end
-            if not found then
-                ECB.activeChatType = nil
-                ECB.activeChannelTarget = nil
-                ECB:UpdateActiveIndicator()
+    local function SyncInitialChat()
+        if not ECB.mainFrame then return end
+        local visibleBox
+        for i = 1, maxChatWindows do
+            local box = _G["ChatFrame" .. i .. "EditBox"]
+            if box and box:IsVisible() then
+                visibleBox = box
+                break
             end
         end
+        ECB:ReadActiveChat(visibleBox)
+        ECB:UpdateActiveIndicator()
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, SyncInitialChat)
+    else
+        SyncInitialChat()
     end
 end
 
@@ -374,6 +348,7 @@ eventFrame:RegisterEvent("PLAYER_LOGIN")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
 eventFrame:RegisterEvent("GUILD_ROSTER_UPDATE")
+eventFrame:RegisterEvent("GUILD_RANKS_UPDATE")
 eventFrame:RegisterEvent("PLAYER_GUILD_UPDATE")
 eventFrame:RegisterEvent("UPDATE_CHAT_COLOR")
 eventFrame:RegisterEvent("CHANNEL_UI_UPDATE")

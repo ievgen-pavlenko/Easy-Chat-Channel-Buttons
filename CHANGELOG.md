@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.5.0] - 2026-12-21
+**Before you import:** Each import replaces your entire Prepared Phrases list, including phrases marked **Off bar**. To keep a backup of a list longer than 25 phrases, use **Next group** to copy and save each group separately.
+
+### Added
+- Before you confirm an import, you can review the full text of every message and slash command with **Send on click** enabled.
+- The phrase editor now flags text that prevents export. Correct the text or turn off **Send on click** for that phrase.
+
+### Changed
+- You can add, duplicate, or import up to **25 Prepared Phrases**. If you already have more, all entries stay in settings. Use the arrows to move an **Off bar** phrase into the first 25 slots to show it on the bar.
+- Hover over a **Send on click** command to see the full slash command alongside your custom tooltip.
+- Editing a phrase updates its button without moving the others unless the button appears or disappears.
+- The addon download is smaller.
+
+### Fixed
+- **Send on click** now blocks multiline text and slash commands with a missing name or a space after the slash, including in older saved phrases.
+- You can edit long imported phrases and tooltips without losing text after the first 255 characters.
+- If you run `/ecb` while settings are already open, **Cancel** still restores your original settings.
+- **Defaults** keeps your Prepared Phrases and Favorites.
+- Older profiles keep their saved Favorites when channels first become available.
+- The **Officer** button now checks your permission to speak in officer chat, even if you cannot edit officer notes.
+- A favorite zone channel stays hidden while unavailable, even if another channel has the same name.
+
 ## [1.4.3] - 2026-12-13
 ### Changed
 - Use **Next** and **Back** to move through setup at your own pace. You can try different styles and labels before moving on.

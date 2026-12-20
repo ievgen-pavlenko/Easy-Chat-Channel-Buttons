@@ -15,6 +15,8 @@ ns.Constants = C
 -------------------------------------------------------------------------------
 C.ADDON_NAME    = addonName
 C.ADDON_DISPLAY = "Easy Chat Channel Buttons"
+C.MAX_PHRASES = 25
+C.MAX_PHRASE_FIELD_BYTES = 4096
 
 -------------------------------------------------------------------------------
 -- Slider settings
@@ -51,6 +53,18 @@ C.PHRASE_COLORS = {
     { r = 0.85, g = 0.35, b = 0.85 },
     { r = 1.00, g = 0.35, b = 0.40 },
 }
+
+local function ColorComponent(value, fallback)
+    return math.max(0, math.min(1, tonumber(value) or fallback))
+end
+
+function C.GetPhraseColor(phrase)
+    local default = C.PHRASE_COLORS[1]
+    local color = type(phrase.color) == "table" and phrase.color or default
+    return ColorComponent(color.r, default.r),
+           ColorComponent(color.g, default.g),
+           ColorComponent(color.b, default.b)
+end
 
 -------------------------------------------------------------------------------
 -- Textures
@@ -135,8 +149,18 @@ C.CHANNEL_AVAILABLE = {
     EMOTE = function() return true end,
     GUILD = function() return IsInGuild() end,
     OFFICER = function()
-        return IsInGuild()
-           and (CanEditOfficerNote and CanEditOfficerNote() or false)
+        if not IsInGuild() or not GetGuildInfo or not C_GuildInfo
+            or not C_GuildInfo.GuildControlGetRankFlags then return false end
+        local _, _, rank = GetGuildInfo("player")
+        if (issecretvalue and issecretvalue(rank)) or type(rank) ~= "number"
+            or rank < 0 then return false end
+        -- GetGuildInfo is zero-based. Rank permissions start at one.
+        local flags = C_GuildInfo.GuildControlGetRankFlags(rank + 1)
+        if (issecretvalue and issecretvalue(flags)) or type(flags) ~= "table" then
+            return false
+        end
+        local speak = flags[4] -- Officerchat Speak
+        return not (issecretvalue and issecretvalue(speak)) and speak == true
     end,
     PARTY = function()
         return IsInGroup(LE_PARTY_CATEGORY_HOME)

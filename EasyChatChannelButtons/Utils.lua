@@ -13,12 +13,15 @@ local PHRASE_EXPORT_HEADER_V1 = "ECBPHRASESv1:"
 local PHRASE_EXPORT_HEADER_V2 = "ECBPHRASESv2:"
 local PHRASE_EXPORT_HEADER_V3 = "ECBPHRASESv3:"
 local MAX_IMPORT_BYTES = 262144
-local MAX_IMPORT_PHRASES = 200
-local MAX_FIELD_BYTES = 4096
 
-local function ColorByte(value, fallback)
-    value = tonumber(value) or fallback
-    value = math.max(0, math.min(1, value))
+local function CheckPhraseCount(count)
+    if count > C.MAX_PHRASES then
+        return nil, "A transfer can contain at most " .. C.MAX_PHRASES .. " phrases."
+    end
+    return true
+end
+
+local function ColorByte(value)
     return math.floor(value * 255 + 0.5)
 end
 
@@ -36,6 +39,8 @@ end
 -------------------------------------------------------------------------------
 function ECB:SerializePhrases(phrases, phraseDraftBehavior)
     phrases = type(phrases) == "table" and phrases or {}
+    local valid, countError = CheckPhraseCount(#phrases)
+    if not valid then return nil, countError end
     phraseDraftBehavior = self:NormalizePhraseDraftBehavior(phraseDraftBehavior)
 
     local result = { PHRASE_EXPORT_HEADER_V3, tostring(#phrases), ";" }
@@ -45,18 +50,19 @@ function ECB:SerializePhrases(phrases, phraseDraftBehavior)
         local text = type(phrase.text) == "string" and phrase.text or ""
         local tooltip = type(phrase.tooltip) == "string" and phrase.tooltip or ""
         local preferredChannel = C.NormalizePhraseChannel(phrase.preferredChannel)
-        local color = type(phrase.color) == "table" and phrase.color or {}
-        local r = ColorByte(color.r, 0.20)
-        local g = ColorByte(color.g, 0.65)
-        local b = ColorByte(color.b, 1.00)
+        local r, g, b = C.GetPhraseColor(phrase)
 
         AppendField(result, text)
         AppendField(result, tooltip)
         AppendField(result, preferredChannel)
         AppendField(result, phrase.sendOnClick == true and "1" or "0")
-        result[#result + 1] = r .. "," .. g .. "," .. b .. ";"
+        result[#result + 1] = ColorByte(r) .. "," .. ColorByte(g) .. "," .. ColorByte(b) .. ";"
     end
-    return table.concat(result)
+    local data = table.concat(result)
+    -- Older profiles may exceed today's limits. Never offer a partial backup.
+    local transfer, err = self:DeserializePhrases(data)
+    if not transfer then return nil, err end
+    return data
 end
 
 local function ReadUnsigned(data, position, separator)
@@ -74,7 +80,7 @@ end
 local function ReadField(data, position)
     local length, nextPosition, err = ReadUnsigned(data, position, ":")
     if not length then return nil, position, err end
-    if length > MAX_FIELD_BYTES then return nil, position, "field is too long" end
+    if length > C.MAX_PHRASE_FIELD_BYTES then return nil, position, "field is too long" end
 
     local lastByte = nextPosition + length - 1
     if lastByte > #data then return nil, position, "truncated field" end
@@ -111,9 +117,8 @@ function ECB:DeserializePhrases(exportText)
     local count, nextPosition, err = ReadUnsigned(data, position, ";")
     if not count then return nil, "Invalid phrase count: " .. (err or "unknown error") .. "." end
     position = nextPosition
-    if count > MAX_IMPORT_PHRASES then
-        return nil, "An import can contain at most " .. MAX_IMPORT_PHRASES .. " phrases."
-    end
+    local valid, countError = CheckPhraseCount(count)
+    if not valid then return nil, countError end
     if type(position) ~= "number" then
         return nil, "Invalid phrase data position."
     end
@@ -161,6 +166,10 @@ function ECB:DeserializePhrases(exportText)
                 return nil, "Phrase " .. i .. " has an unknown send setting."
             end
             sendOnClick = sendValue == "1"
+            if sendOnClick then
+                local action, reason = self:GetPhraseSendAction(text)
+                if not action then return nil, "Phrase " .. i .. ". " .. reason end
+            end
         end
 
         local colorEnd = string.find(data, ";", position, true)

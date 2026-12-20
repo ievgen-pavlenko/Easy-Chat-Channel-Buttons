@@ -284,6 +284,28 @@ local function CreateCircularButtonBase(parent)
     return btn
 end
 
+local function SetButtonColor(btn, r, g, b)
+    btn._bg:SetColorTexture(r, g, b, 1)
+    if btn._glow then btn._glow:SetColorTexture(r, g, b, 0.35) end
+end
+
+local function HideButtonTooltip()
+    GameTooltip:Hide()
+end
+
+local function ShowChannelTooltip(btn)
+    local channel = btn._customChannelRuntime
+    local title = channel and channel.name or (btn._channelDef and btn._channelDef.tooltip)
+    if not title then return end
+    GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+    GameTooltip:AddLine(title, 1, 1, 1)
+    if channel then
+        GameTooltip:AddLine("Channel /" .. channel.localID, 0.75, 0.75, 0.75)
+    end
+    GameTooltip:AddLine("Click to switch chat.", 0.75, 0.75, 0.75)
+    GameTooltip:Show()
+end
+
 -------------------------------------------------------------------------------
 -- CreateChannelButton (module-private)
 -- Builds one circular button for the given channel definition.
@@ -294,22 +316,12 @@ end
 -------------------------------------------------------------------------------
 local function CreateChannelButton(parent, channelDef)
     local btn = CreateCircularButtonBase(parent)
-    local r, g, b = ECB:GetChannelColor(channelDef)
-    btn._bg:SetColorTexture(r, g, b, 1)
-    if btn._glow then btn._glow:SetColorTexture(r, g, b, 0.35) end
+    SetButtonColor(btn, ECB:GetChannelColor(channelDef))
     btn._channelDef = channelDef
     btn._buttonLabelText = channelDef.label
 
-    -- Tooltip.
-    btn:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(channelDef.tooltip, 1, 1, 1)
-        GameTooltip:AddLine("Click to switch chat.", 0.75, 0.75, 0.75)
-        GameTooltip:Show()
-    end)
-    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    -- Click handler.
+    btn:SetScript("OnEnter", ShowChannelTooltip)
+    btn:SetScript("OnLeave", HideButtonTooltip)
     btn:SetScript("OnClick", function() ECB:SwitchChatType(channelDef.chatType) end)
 
     return btn
@@ -323,16 +335,8 @@ end
 local function CreateCustomChannelButton(parent)
     local btn = CreateCircularButtonBase(parent)
 
-    btn:SetScript("OnEnter", function(self)
-        local channel = self._customChannelRuntime
-        if not channel then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(channel.name, 1, 1, 1)
-        GameTooltip:AddLine("Channel /" .. channel.localID, 0.75, 0.75, 0.75)
-        GameTooltip:AddLine("Click to switch chat.", 0.75, 0.75, 0.75)
-        GameTooltip:Show()
-    end)
-    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    btn:SetScript("OnEnter", ShowChannelTooltip)
+    btn:SetScript("OnLeave", HideButtonTooltip)
     btn:SetScript("OnClick", function(self)
         if self._customChannelDef then
             ECB:SwitchCustomChannel(self._customChannelDef)
@@ -348,9 +352,10 @@ end
 -- the config editor update buttons in place without leaking frames.
 -------------------------------------------------------------------------------
 local function GetPhraseMacroText(phrase)
-    if phrase.sendOnClick == true and type(phrase.text) == "string"
-        and string.match(phrase.text, "^%s*/%S+") then
-        return phrase.text
+    if phrase.sendOnClick == true then
+        local action, err = ECB:GetPhraseSendAction(phrase.text)
+        if action == "Command" then return phrase.text end
+        return nil, err
     end
 end
 
@@ -365,15 +370,19 @@ local function ShowPhraseTooltip(owner, phrase)
         tooltip = phrase.text
     end
     if type(tooltip) ~= "string" or tooltip == "" then return end
+    local command, err = GetPhraseMacroText(phrase)
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
-    GameTooltip:AddLine(tooltip, 1, 1, 1, true)
+    if tooltip ~= command then GameTooltip:AddLine(tooltip, 1, 1, 1, true) end
+    if command then GameTooltip:AddLine(command:gsub("|", "||"), 1, 0.82, 0, true) end
     local preferredChannel = C.NormalizePhraseChannel(phrase.preferredChannel)
     if preferredChannel ~= C.DEFAULT_PHRASE_CHANNEL then
         local option = C.GetPhraseChannelOption(preferredChannel)
         GameTooltip:AddLine("Channel: " .. option.label, 0.75, 0.75, 0.75)
     end
     local hint = "Click to insert phrase."
-    if GetPhraseMacroText(phrase) then
+    if err then
+        hint = err
+    elseif command then
         hint = "Click to run slash command out of combat."
     elseif phrase.sendOnClick == true then
         hint = "Click to send phrase."
@@ -393,7 +402,7 @@ end
 local function CreatePhraseButton(parent)
     local btn = CreateCircularButtonBase(parent)
     btn:SetScript("OnEnter", function() ShowPhraseTooltip(btn, btn._phraseDef) end)
-    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    btn:SetScript("OnLeave", HideButtonTooltip)
     btn:SetScript("OnClick", function()
         local phrase = btn._phraseDef
         if not phrase then return end
@@ -437,7 +446,7 @@ local function SyncPhraseCommand(btn, macroText, inCombat)
         action:RegisterForClicks("LeftButtonUp")
         action:SetAttribute("useOnKeyDown", false)
         action:SetScript("OnEnter", function() ShowPhraseTooltip(action, btn._phraseDef) end)
-        action:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        action:SetScript("OnLeave", HideButtonTooltip)
         action:SetScript("PreClick", function(self, button, down)
             if IsInCombatLockdown() then
                 ReportUnavailablePhraseCommand()
@@ -465,15 +474,6 @@ local function SyncPhraseCommand(btn, macroText, inCombat)
     if action then action:Show() end
 end
 
-local function GetPhraseColor(phrase)
-    local color = phrase and type(phrase.color) == "table" and phrase.color or nil
-    local r = color and tonumber(color.r) or 0.20
-    local g = color and tonumber(color.g) or 0.65
-    local b = color and tonumber(color.b) or 1.00
-    return math.max(0, math.min(1, r)),
-           math.max(0, math.min(1, g)),
-           math.max(0, math.min(1, b))
-end
 
 -------------------------------------------------------------------------------
 -- ECB:SyncPhraseButtons
@@ -487,7 +487,10 @@ function ECB:SyncPhraseButtons()
     local phrases = type(self.db.phrases) == "table" and self.db.phrases or {}
     local inCombat = IsInCombatLockdown()
     self.phraseCommandsPending = nil
-    for i, phrase in ipairs(phrases) do
+    -- Older profiles may have more rows. Only the first page owns click targets.
+    local count = math.min(#phrases, C.MAX_PHRASES)
+    for i = 1, count do
+        local phrase = phrases[i]
         if type(phrase) ~= "table" then phrase = {} end
         local btn = self.phraseButtons[i]
         if not btn then
@@ -498,9 +501,7 @@ function ECB:SyncPhraseButtons()
         btn._phraseDef = phrase
         SyncPhraseCommand(btn, GetPhraseMacroText(phrase), inCombat)
         btn._buttonLabelText = FirstUTF8Character(phrase.tooltip)
-        local r, g, b = GetPhraseColor(phrase)
-        btn._bg:SetColorTexture(r, g, b, 1)
-        if btn._glow then btn._glow:SetColorTexture(r, g, b, 0.35) end
+        SetButtonColor(btn, C.GetPhraseColor(phrase))
 
         if type(phrase.text) == "string" and phrase.text ~= "" then
             btn:Show()
@@ -509,11 +510,41 @@ function ECB:SyncPhraseButtons()
         end
     end
 
-    for i = #phrases + 1, #self.phraseButtons do
+    for i = count + 1, #self.phraseButtons do
         local btn = self.phraseButtons[i]
         btn._phraseDef = nil
         SyncPhraseCommand(btn, nil, inCombat)
         btn:Hide()
+    end
+end
+
+-- Edits keep the same row, color and ordering. Only a visibility change
+-- requires laying out the other buttons again.
+function ECB:UpdatePhraseField(index, phrase, field)
+    local btn = self.phraseButtons[index]
+    self.db.phrases[index] = phrase
+    if index > C.MAX_PHRASES then return end
+    if not btn then
+        self:SyncPhraseButtons()
+        self:RefreshButtons()
+        return
+    end
+    btn._phraseDef = phrase
+    if field == "tooltip" then
+        local initial = FirstUTF8Character(phrase.tooltip)
+        if initial ~= btn._buttonLabelText then
+            btn._buttonLabelText = initial
+            local size = GetButtonVisualSize()
+            UpdateCircularButtonGeometry(btn, size, GetButtonSlotSize(size))
+        end
+        return
+    end
+    SyncPhraseCommand(btn, GetPhraseMacroText(phrase), IsInCombatLockdown())
+    local visible = phrase.text ~= ""
+    if btn:IsShown() ~= visible then
+        btn:SetShown(visible)
+        self:RefreshButtons()
+        self:UpdateActiveIndicator()
     end
 end
 
@@ -541,6 +572,7 @@ function ECB:SyncCustomChannelButtons()
     if not self.mainFrame then return end
 
     local favorites = self:NormalizeCustomChannelFavorites(self.db.customChannels)
+    local displayed = {}
     for i, favorite in ipairs(favorites) do
         local btn = self.customChannelButtons[i]
         if not btn then
@@ -549,13 +581,14 @@ function ECB:SyncCustomChannelButtons()
         end
 
         local channel = self:ResolveCustomChannel(favorite)
+        -- A legacy name and a zone ID may currently resolve to the same chat.
+        if channel and displayed[channel.localID] then channel = nil end
+        if channel then displayed[channel.localID] = true end
         btn._customChannelDef = favorite
         btn._customChannelRuntime = channel
         btn._buttonLabelText = channel and tostring(channel.localID) or ""
         if channel then
-            local r, g, b = GetCustomChannelColor(channel)
-            btn._bg:SetColorTexture(r, g, b, 1)
-            if btn._glow then btn._glow:SetColorTexture(r, g, b, 0.35) end
+            SetButtonColor(btn, GetCustomChannelColor(channel))
             btn:Show()
         else
             btn:Hide()
@@ -679,13 +712,18 @@ end
 function ECB:UpdateButtonColors()
     for _, btn in ipairs(self.buttons) do
         if btn._channelDef and btn._bg then
-            local r, g, b = self:GetChannelColor(btn._channelDef)
-            btn._bg:SetColorTexture(r, g, b, 1)
-            if btn._glow then btn._glow:SetColorTexture(r, g, b, 0.35) end
+            SetButtonColor(btn, self:GetChannelColor(btn._channelDef))
         end
     end
     self:SyncCustomChannelButtons()
     self:SyncPhraseButtons()
+end
+
+local function SetButtonActive(btn, isActive, inactiveAlpha)
+    if btn._ring then
+        if isActive then btn._ring:Show() else btn._ring:Hide() end
+    end
+    btn:SetAlpha(isActive and 1.0 or inactiveAlpha)
 end
 
 -------------------------------------------------------------------------------
@@ -707,15 +745,7 @@ function ECB:UpdateActiveIndicator()
         local isActive = chatBoxOpen
                       and btn._channelDef
                       and btn._channelDef.chatType == activeChatType
-
-        -- Ring texture: visible only on the active button.
-        if btn._ring then
-            if isActive then btn._ring:Show() else btn._ring:Hide() end
-        end
-
-        -- Alpha: active button stays at full opacity; others dim slightly
-        -- while the chat box is open so the active channel stands out.
-        btn:SetAlpha(isActive and 1.0 or inactiveAlpha)
+        SetButtonActive(btn, isActive, inactiveAlpha)
     end
 
     local customButtons = self.customChannelButtons
@@ -726,10 +756,7 @@ function ECB:UpdateActiveIndicator()
             and activeChatType == "CHANNEL"
             and channel
             and channel.localID == activeChannelTarget
-        if btn._ring then
-            if isActive then btn._ring:Show() else btn._ring:Hide() end
-        end
-        btn:SetAlpha(isActive and 1.0 or inactiveAlpha)
+        SetButtonActive(btn, isActive, inactiveAlpha)
     end
 end
 
@@ -828,12 +855,7 @@ function ECB:CreateMainFrame()
     dragBg:SetScript("OnMouseUp", function(self, button)
         local parent = self:GetParent()
         parent:StopMovingOrSizing()
-        -- Persist new position
-        local x, y = parent:GetLeft(), parent:GetBottom()
-        if x and y then
-            ECB_DB.x = x
-            ECB_DB.y = y
-        end
+        SavePosition()
     end)
 
     -- Create an invisible drag handle frame that expands the clickable area

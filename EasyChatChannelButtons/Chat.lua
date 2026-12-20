@@ -31,6 +31,43 @@ local function IsSecret(value)
     return issecretvalue and issecretvalue(value)
 end
 
+-- Use the same rules for previews, imports and live clicks, including old profiles.
+function ECB:GetPhraseSendAction(text)
+    if IsSecret(text) or type(text) ~= "string" or not text:find("%S") then
+        return nil, "Enter a message or slash command before enabling Send on click."
+    end
+    if text:find("%c") then
+        return nil, "Send on click requires one line without control characters."
+    end
+    if text:match("^%s*/") then
+        if not text:match("^%s*/%S") then
+            return nil, "Enter a command name immediately after the slash."
+        end
+        return "Command"
+    end
+    return "Message"
+end
+
+local function GetEditBoxChatType(box)
+    if not box then return nil end
+    local chatType
+    if box.GetChatType then
+        chatType = box:GetChatType()
+    else
+        chatType = box:GetAttribute("chatType")
+    end
+    if not IsSecret(chatType) then return chatType end
+end
+
+-- Attribute hooks read the current attributes directly, even during a switch.
+-- Callers update the indicator after the rest of their UI changes are complete.
+function ECB:ReadActiveChat(box)
+    local chatType = box and box:GetAttribute("chatType")
+    if IsSecret(chatType) then chatType = nil end
+    self.activeChatType = chatType
+    self.activeChannelTarget = chatType == "CHANNEL" and self:GetEditBoxChannelTarget(box) or nil
+end
+
 local function SetEditBoxChatType(box, chatType)
     if box.SetChatType then
         box:SetChatType(chatType)
@@ -171,13 +208,7 @@ function ECB:InsertPhrase(text, preferredChannel)
     end
 
     if target ~= C.DEFAULT_PHRASE_CHANNEL then
-        local currentChatType
-        if box.GetChatType then
-            currentChatType = box:GetChatType()
-        else
-            currentChatType = box:GetAttribute("chatType")
-        end
-        if currentChatType ~= target then
+        if GetEditBoxChatType(box) ~= target then
             -- Change the active box in place: OpenChat can choose a different
             -- box in classic chat mode, even with a preferred chat frame.
             if not box.HasText or box:HasText() then
@@ -233,8 +264,12 @@ end
 -- Called by the phrase button's opt-in click path. Read the destination from
 -- one edit box; using its send or parse methods would touch the player's draft.
 function ECB:SendPhrase(text, preferredChannel)
-    if IsSecret(text) or type(text) ~= "string" or not text:find("%S")
-        or text:match("^%s*/") then return end
+    local action, err = self:GetPhraseSendAction(text)
+    if not action then
+        ReportPhraseSendError(err)
+        return
+    end
+    if action ~= "Message" then return end
 
     local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
     if type(send) ~= "function" then
@@ -253,12 +288,7 @@ function ECB:SendPhrase(text, preferredChannel)
     box = box or _G.ChatFrame1EditBox
 
     if useCurrent then
-        chatType = nil
-        if box and box.GetChatType then
-            chatType = box:GetChatType()
-        elseif box then
-            chatType = box:GetAttribute("chatType")
-        end
+        chatType = GetEditBoxChatType(box)
         if not IsAvailableSendType(chatType) then
             ReportPhraseSendError("The current chat channel is unavailable. Phrase was not sent.")
             return

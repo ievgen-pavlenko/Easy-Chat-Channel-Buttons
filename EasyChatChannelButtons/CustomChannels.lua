@@ -122,35 +122,16 @@ end
 function ECB:NormalizeCustomChannelFavorites(favorites)
     local result = {}
     local seen = {}
-    local seenNames = {}
     if type(favorites) ~= "table" then return result end
 
-    for _, favorite in ipairs(favorites) do
-        if type(favorite) == "table" then
-            local name = Trim(favorite.name)
-            local zoneChannelID = tonumber(favorite.zoneChannelID)
-            if not zoneChannelID or zoneChannelID <= 0 then zoneChannelID = nil end
-
-            local normalized = {
-                name = name,
-                zoneChannelID = zoneChannelID,
-            }
-            local identity = name ~= "" and self:GetCustomChannelIdentity(normalized) or nil
-            local normalizedName = NormalizeName(name)
-            if identity and not seen[identity] and not seenNames[normalizedName] then
-                seen[identity] = true
-                seenNames[normalizedName] = true
-                result[#result + 1] = normalized
-            end
-        elseif type(favorite) == "string" then
-            local name = Trim(favorite)
-            local identity = name ~= "" and "name:" .. NormalizeName(name) or nil
-            local normalizedName = NormalizeName(name)
-            if identity and not seen[identity] and not seenNames[normalizedName] then
-                seen[identity] = true
-                seenNames[normalizedName] = true
-                result[#result + 1] = { name = name }
-            end
+    for _, entry in ipairs(favorites) do
+        local favorite = type(entry) == "string" and { name = entry } or entry
+        local normalized = self:BuildCustomChannelFavorite(favorite)
+        local identity = normalized and self:GetCustomChannelIdentity(normalized)
+        -- A name-only entry must never erase a distinct saved zone ID.
+        if identity and not seen[identity] then
+            seen[identity] = true
+            result[#result + 1] = normalized
         end
     end
     return result
@@ -235,11 +216,12 @@ function ECB:ResolveCustomChannel(value)
 
     if type(value) == "table" then
         local identity = self:GetCustomChannelIdentity(value)
-        if identity and byIdentity[identity] then return byIdentity[identity] end
-
-        local name = NormalizeName(value.name)
-        if name ~= "" and byName[name] then return byName[name] end
-        value = value.name
+        if not identity then return nil end
+        -- Never substitute another channel for an unavailable zone or
+        -- interpret a saved name as a transient /N shortcut.
+        local zoneChannelID = tonumber(value.zoneChannelID)
+        if zoneChannelID and zoneChannelID > 0 then return byIdentity[identity] end
+        return byIdentity[identity] or byName[NormalizeName(value.name)]
     end
 
     local identifier = Trim(value)
@@ -301,11 +283,7 @@ function ECB:RefreshCustomChannels(allowInitialSeed)
     end
 
     local editBox = self.GetActiveEditBox and self:GetActiveEditBox() or nil
-    if editBox then
-        self.activeChatType = editBox:GetAttribute("chatType")
-        self.activeChannelTarget = self.activeChatType == "CHANNEL"
-            and self:GetEditBoxChannelTarget(editBox) or nil
-    end
+    if editBox then self:ReadActiveChat(editBox) end
 
     if self.SyncCustomChannelButtons then self:SyncCustomChannelButtons() end
     if self.RefreshButtons then self:RefreshButtons() end

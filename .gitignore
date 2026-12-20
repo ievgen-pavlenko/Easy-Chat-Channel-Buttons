@@ -41,3 +41,9 @@ luac.out
 
 # Embedded addon libraries (fetched by the BigWigsMods packager via pkgmeta.yaml)
 EasyChatChannelButtons/libs/
+
+# Local BigWigs Packager builds
+/.release/
+
+# Local project notes
+/Ideas.MD
